@@ -1,6 +1,10 @@
 NEURON
+numpy
 matplotlib
 tqdm
 unyt
 scipy
 pandas
+torch
+scikit-learn
+pytest
