@@ -111,6 +111,16 @@ class Ensemble:
         return y.mean(0) - np.log10(data["scale"]), y.std(0)
 
 
+def load_ensemble(path=HERE / "results" / "model.pt"):
+    """The trained ensemble saved by a previous run."""
+    saved = torch.load(path)
+    models = []
+    for state in saved["state_dicts"]:
+        models.append(ThresholdNet().eval())
+        models[-1].load_state_dict(state)
+    return Ensemble(models, saved["norm"])
+
+
 def train_member(seed, norm, train, val, epochs, batch=256):
     torch.manual_seed(seed)
     model = ThresholdNet()
@@ -340,11 +350,7 @@ def main():
                 pw_mean=float(train["log_pw"].mean()), pw_std=float(train["log_pw"].std()))
 
     if args.reuse:
-        saved = torch.load(args.out / "model.pt")
-        norm, models = saved["norm"], []
-        for state in saved["state_dicts"]:
-            models.append(ThresholdNet().eval())
-            models[-1].load_state_dict(state)
+        ensemble = load_ensemble(args.out / "model.pt")
     else:
         start = time.perf_counter()
         models = []
@@ -352,7 +358,7 @@ def main():
             models.append(train_member(seed, norm, train, val, args.epochs))
             print(f"member {seed + 1}/{args.members} trained ({time.perf_counter() - start:.0f} s)", flush=True)
         torch.save({"norm": norm, "state_dicts": [m.state_dict() for m in models]}, args.out / "model.pt")
-    ensemble = Ensemble(models, norm)
+        ensemble = Ensemble(models, norm)
 
     baselines = {"gbm": BoostedTrees().fit(train), "af": ActivatingFunctionRule().fit(train)}
 

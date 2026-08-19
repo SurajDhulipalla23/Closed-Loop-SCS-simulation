@@ -55,3 +55,52 @@ def test_threshold_rises_with_distance_and_falls_with_pulse_width(simulate):
     long_pulse = simulate.threshold(9.0, 0.0, monopolar(9.0, 5.0), 0.4, dt=DT)
     assert near < far
     assert long_pulse < far
+
+
+# --- the committed model and dataset ---------------------------------------
+
+@pytest.fixture(scope="module")
+def trained():
+    import json
+    from surrogate import train
+    splits = train.make_splits(train.load(train.HERE / "data" / "thresholds.npz"))
+    reported = json.loads((train.HERE / "results" / "metrics.json").read_text())
+    return train, train.load_ensemble(), splits, reported
+
+
+def test_dataset_splits_match_the_write_up(trained):
+    _, _, splits, reported = trained
+    assert {name: len(d["y"]) for name, d in splits.items()} == reported["n"]
+    assert reported["n"] == dict(train=9600, val=1200, id_test=1200,
+                                 ood_tripolar=1500, ood_far=1500, ood_diameter=1500)
+
+
+@pytest.mark.parametrize("split, limit_pct", [
+    ("id_test", 0.2), ("ood_tripolar", 0.5), ("ood_diameter", 0.3), ("ood_far", 6.0)])
+def test_saved_surrogate_reproduces_reported_error(trained, split, limit_pct):
+    train, ensemble, splits, reported = trained
+    data = splits[split]
+    error = np.median(train.percent_error(ensemble.predict(data)[0], data["log_thr"]))
+    assert error == pytest.approx(reported["splits"][split]["cnn"]["median_pct"], abs=0.02)
+    assert error < limit_pct
+
+
+def test_ensemble_is_less_certain_far_outside_training(trained):
+    _, ensemble, splits, _ = trained
+    spread = lambda name: np.median(ensemble.predict(splits[name])[1])
+    assert spread("ood_far") > 20 * spread("id_test")
+
+
+def test_surrogate_matches_neuron_on_a_fresh_case(trained, simulate):
+    """End to end: a new field, a NEURON threshold at the dataset's time step,
+    and the surrogate's prediction for it."""
+    train, ensemble, _, _ = trained
+    d_um, pw_ms = 10.0, 0.2
+    phi = fields.point_source_field(fields.node_positions(d_um, 0.2),
+                                    fields.sources_for("bipolar", 2.5, sep_mm=7.0))
+    neuron_ma = simulate.threshold(d_um, 0.2, phi, pw_ms)
+    drive = fields.drive(phi)
+    shape, scale = fields.normalize(drive)
+    case = dict(shape=shape, scale=scale, log_pw=np.log10([pw_ms]))
+    surrogate_ma = 10 ** ensemble.predict(case)[0][0]
+    assert surrogate_ma == pytest.approx(neuron_ma, rel=0.01)
