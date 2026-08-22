@@ -101,11 +101,15 @@ def analytic_potential(dist_mm, z_nodes_mm):
 class Fiber:
     """Myelinated fiber: active nodes joined by perfectly insulated internodes."""
 
-    def __init__(self, index, diameter_um):
+    def __init__(self, index, diameter_um, z_start=Z_START, n_nodes=None, record=True):
+        """By default the fiber spans Z_START..Z_END_MIN and records what the
+        ECAP needs. Pass z_start/n_nodes for a custom span, record=False to
+        skip the recordings (e.g. for threshold searches)."""
         self.diameter = diameter_um
         inl_um = INL_PER_D * diameter_um
-        n_nodes = int(np.ceil((Z_END_MIN - Z_START) * 1e3 / inl_um)) + 1
-        self.z = Z_START + np.arange(n_nodes) * inl_um * 1e-3            # [mm]
+        if n_nodes is None:
+            n_nodes = int(np.ceil((Z_END_MIN - z_start) * 1e3 / inl_um)) + 1
+        self.z = z_start + np.arange(n_nodes) * inl_um * 1e-3             # [mm]
         axon_diam = AXON_TO_FIBER * diameter_um
         self.node_area = np.pi * axon_diam * NODE_LEN_UM * 1e-8           # [cm2]
 
@@ -124,9 +128,10 @@ class Fiber:
                 node.connect(self.nodes[-1](1))
             self.nodes.append(node)
 
-        self.i_mem = [h.Vector().record(n(0.5)._ref_i_membrane) for n in self.nodes]
-        probe = self.nodes[int(np.argmin(np.abs(self.z - Z_REC)))]
-        self.v_probe = h.Vector().record(probe(0.5)._ref_v)
+        if record:
+            self.i_mem = [h.Vector().record(n(0.5)._ref_i_membrane) for n in self.nodes]
+            probe = self.nodes[int(np.argmin(np.abs(self.z - Z_REC)))]
+            self.v_probe = h.Vector().record(probe(0.5)._ref_v)
 
     def set_field(self, phi_mv):
         for node, phi in zip(self.nodes, phi_mv):
