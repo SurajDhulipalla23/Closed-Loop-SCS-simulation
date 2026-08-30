@@ -52,7 +52,8 @@ SIGMA_E = 2e-4        # [S/mm] homogeneous conductivity used for recording
 # --- Stimulus and integration ----------------------------------------------
 STIM_DELAY = 1.0      # [ms]
 STIM_DUR = 0.1        # [ms] monophasic pulse width
-DT = 0.005            # [ms]
+DT = 0.001            # [ms] backward Euler; thresholds are within ~1 % of dt -> 0
+REC_DT = 0.005        # [ms] sampling interval of the recordings
 TSTOP = 6.0           # [ms] slowest fiber passes the recording site by ~3 ms
 SPIKE_THRESHOLD = -20.0  # [mV] a fiber "fired" if it crosses this at Z_REC
 
@@ -129,9 +130,9 @@ class Fiber:
             self.nodes.append(node)
 
         if record:
-            self.i_mem = [h.Vector().record(n(0.5)._ref_i_membrane) for n in self.nodes]
+            self.i_mem = [h.Vector().record(n(0.5)._ref_i_membrane, REC_DT) for n in self.nodes]
             probe = self.nodes[int(np.argmin(np.abs(self.z - Z_REC)))]
-            self.v_probe = h.Vector().record(probe(0.5)._ref_v)
+            self.v_probe = h.Vector().record(probe(0.5)._ref_v, REC_DT)
 
     def set_field(self, phi_mv):
         for node, phi in zip(self.nodes, phi_mv):
@@ -161,7 +162,7 @@ def simulate_site(diameters, phi_fn, dist_mm, amp_ma):
     """Stimulate every fiber at one location. Returns (t, summed ECAP [mV], n fired)."""
     fibers = [Fiber(i, d) for i, d in enumerate(diameters)]
     fields = [phi_fn(f.z) * amp_ma for f in fibers]
-    t_vec = h.Vector().record(h._ref_t)
+    t_vec = h.Vector().record(h._ref_t, REC_DT)
 
     h.dt = DT
     h.finitialize(V_REST)
