@@ -141,21 +141,28 @@ class Fiber:
     def fired(self):
         return np.array(self.v_probe).max() > SPIKE_THRESHOLD
 
+    def node_currents(self):
+        """Membrane current of every node over time [mA], shape (nodes, samples)."""
+        return np.array([np.array(v) for v in self.i_mem]) * self.node_area
+
     def recorded_potential(self, dist_mm):
-        """Single-fiber contribution to the tripolar recording [mV].
+        """Single-fiber contribution to the tripolar recording [mV]."""
+        return tripolar_potential(self.z, self.node_currents(), dist_mm)
 
-        Each node is a point current source in a homogeneous medium
-        (reciprocity). This ignores the tissue layers of the FEM; replacing it
-        needs a COMSOL export with unit current at the recording contact.
-        """
-        current = np.array([np.array(v) for v in self.i_mem]) * self.node_area  # [mA]
 
-        def contact(z_contact):
-            r = np.hypot(self.z - z_contact, dist_mm)                     # [mm]
-            return (current / (4 * np.pi * SIGMA_E * r[:, None])).sum(axis=0)
+def tripolar_potential(z_mm, currents_ma, dist_mm):
+    """Potential at a tripolar recording electrode [mV] from nodal currents.
 
-        references = contact(Z_REC - REC_SPACING) + contact(Z_REC + REC_SPACING)
-        return contact(Z_REC) - 0.5 * references
+    Each node is a point current source in a homogeneous medium (reciprocity).
+    This ignores the tissue layers of the FEM; replacing it needs a COMSOL
+    export with unit current at the recording contact.
+    """
+    def contact(z_contact):
+        r = np.hypot(z_mm - z_contact, dist_mm)                           # [mm]
+        return (currents_ma / (4 * np.pi * SIGMA_E * r[:, None])).sum(axis=0)
+
+    references = contact(Z_REC - REC_SPACING) + contact(Z_REC + REC_SPACING)
+    return contact(Z_REC) - 0.5 * references
 
 
 def simulate_site(diameters, phi_fn, dist_mm, amp_ma):

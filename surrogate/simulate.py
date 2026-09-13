@@ -37,8 +37,8 @@ class ThresholdFiber:
             detector.thresh = nerve_3D.SPIKE_THRESHOLD
             self.detectors.append(detector)
 
-    def fires(self, phi_mv, pw_ms, dt=DT):
-        """True if a pulse of this field launches a propagating action potential."""
+    def _pulse(self, phi_mv, pw_ms, dt, done):
+        """Apply one pulse of this field; stop early once done() is true."""
         h = self.h
         h.dt = dt
         h.finitialize(self.v_rest)
@@ -47,9 +47,20 @@ class ThresholdFiber:
         self.fiber.set_field(np.zeros_like(phi_mv))
         while h.t < pw_ms + T_AFTER - dt / 2:
             h.continuerun(min(h.t + CHECK_EVERY, pw_ms + T_AFTER))
-            if any(d.n > 0 for d in self.detectors):
+            if done():
                 return True
         return False
+
+    def fires(self, phi_mv, pw_ms, dt=DT):
+        """True if a pulse of this field launches a propagating action potential."""
+        return self._pulse(phi_mv, pw_ms, dt, lambda: any(d.n > 0 for d in self.detectors))
+
+    def arrival_time(self, phi_mv, pw_ms, dt=DT):
+        """Time [ms] after pulse onset at which the action potential passes the
+        probe node on the +z side, or nan if the fiber does not fire."""
+        detector = self.detectors[1]
+        fired = self._pulse(phi_mv, pw_ms, dt, lambda: detector.n > 0)
+        return detector.time if fired else np.nan
 
     def threshold(self, phi_per_ma, pw_ms, dt=DT):
         """Smallest stimulus amplitude [mA] that fires the fiber, or nan."""
