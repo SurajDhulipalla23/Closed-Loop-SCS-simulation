@@ -1,4 +1,4 @@
-# Closed-loop spinal cord stimulation: ECAP model and neural surrogate
+# Closed-loop spinal cord stimulation: ECAP model, neural surrogate and controller
 
 [![CI](https://github.com/SurajDhulipalla23/Closed-Loop-SCS-simulation/actions/workflows/ci.yml/badge.svg)](https://github.com/SurajDhulipalla23/Closed-Loop-SCS-simulation/actions/workflows/ci.yml)
 
@@ -10,14 +10,16 @@ current to hold it at a target. This repository contains:
   in NEURON, stimulated by an extracellular field and recorded by a tripolar
   electrode;
 - a **neural surrogate** that predicts fiber activation thresholds about 3,000
-  times faster than the NEURON simulation it was trained on.
+  times faster than the NEURON simulation it was trained on;
+- a **closed-loop controller** that holds the ECAP at a target through posture
+  changes, run against a fast simulator built from the other two.
 
 | Component | Status |
 |---|---|
 | Fiber and ECAP model (`nerve_3D.py`) | Working, tested in CI |
 | Neural surrogate (`surrogate/`) | Working, tested in CI |
 | Finite-element field (COMSOL) | Included, but the exported field cannot activate the fibers; needs a re-run ([details](#known-limitations)) |
-| Closed-loop controller | Not implemented yet |
+| Closed-loop controller (`control/`) | Working in simulation, tested in CI |
 
 ## Results
 
@@ -34,8 +36,7 @@ recruiting 71% of the fibers to recruiting all of them.
 
 ![Recruitment curves of the two postures, from NEURON and from the surrogate](surrogate/results/recruitment.png)
 
-This is the variation a closed-loop stimulator corrects. The model shows the
-size of the problem; it does not yet contain the controller that solves it.
+This is the variation a closed-loop stimulator corrects.
 
 These numbers use an analytic field (a point source in a homogeneous medium),
 not the finite-element model. The absolute ECAP amplitudes have not been
@@ -64,6 +65,36 @@ error against NEURON on four held-out test sets:
 Method, figures, baselines and limitations are in
 [surrogate/README.md](surrogate/README.md).
 
+### Closing the loop
+
+A controller adjusts the current after every pulse to hold the ECAP at its
+target. Over a 60-second scenario in which the patient lies down, gets up,
+coughs and walks:
+
+| | Fixed current | Closed loop |
+|---|---|---|
+| Pulses within ±20% of the target ECAP | 62% | 99% |
+| Pulses above 150% of the target | 28% | 0.1% |
+| RMS ECAP error | 104% | 7.5% |
+
+![Lead distance, stimulus current, ECAP and recruitment with and without feedback](control/results/closed_loop.png)
+
+- The full model takes about six minutes per pulse, so the controller runs
+  against a fast simulator built from the surrogate and stored single-fiber
+  waveforms. It matches the full model's ECAP within 5% at five operating
+  points.
+- The controller changes the current by a percentage, not by a fixed amount.
+  The ECAP grows about five times more steeply per mA when the cord is close,
+  but almost equally per percentage change in current, so one gain suits every
+  posture.
+- Holding the ECAP constant does not hold recruitment constant: with the cord
+  close the controller reaches the target with about 15% of fibers, against 59%
+  at baseline.
+
+This is a simulation on a synthetic posture scenario. Details, the comparison
+with a simpler controller and the limitations are in
+[control/README.md](control/README.md).
+
 ## How the model works
 
 1. **Field.** The extracellular potential along each fiber for 1 mA of
@@ -87,15 +118,17 @@ Method, figures, baselines and limitations are in
 ```bash
 pip install -r requirements.txt
 nrnivmodl                                              # compile sweeney.mod
-pytest                                                 # 20 tests, under a minute
+pytest                                                 # 32 tests, under a minute
 python nerve_3D.py --condition far --field analytic    # about 6 minutes
 python nerve_3D.py --condition near --field analytic --save ecap_near.png
 python -m surrogate.train --reuse                      # re-evaluate the saved surrogate
+python -m control.simulate                             # closed-loop experiment, about 2 minutes
 ```
 
 Add `--n-per-site 10` to `nerve_3D.py` for a run that takes seconds, and
 `--help` for the other options. Commands for regenerating the surrogate's
-dataset and retraining it are in [surrogate/README.md](surrogate/README.md).
+dataset, retraining it and rebuilding the fast simulator are in
+[surrogate/README.md](surrogate/README.md) and [control/README.md](control/README.md).
 
 ## Repository layout
 
@@ -104,7 +137,8 @@ dataset and retraining it are in [surrogate/README.md](surrogate/README.md).
 | `nerve_3D.py` | Fiber population, stimulation and ECAP recording |
 | `sweeney.mod` | Node of Ranvier membrane mechanism for NEURON |
 | `surrogate/` | Surrogate code, dataset, trained ensemble, results and write-up |
-| `tests/` | Physics checks for the model and regression tests for the surrogate |
+| `control/` | Fast ECAP simulator, controllers, posture scenario, results and write-up |
+| `tests/` | Physics checks for the model, regression tests for the surrogate and controller |
 | `515Project.mph` | COMSOL model of the lower thoracic spinal cord and lead |
 | `Fiber*.csv`, `fiber*.csv` | COMSOL potential along three fiber paths, far and near postures |
 | `Electric*.csv` | Other COMSOL field exports; not used by the current code |
@@ -121,7 +155,8 @@ dataset and retraining it are in [surrogate/README.md](surrogate/README.md).
   end faces, which makes the field nearly uniform along the cord. Fixing it
   needs a COMSOL re-run with a much longer axial domain and exports that span
   the whole fiber.
-- **No controller.** Nothing here adjusts the stimulus from the measured ECAP.
+- **The controller is tested in simulation only,** on a synthetic posture
+  scenario with idealized ECAP measurements. It is not the Evoke's algorithm.
 - **Recording ignores tissue layers.** It uses a homogeneous medium rather than
   the finite-element model.
 - **Simplified fibers.** Single-compartment nodes and ideal myelin, not a
