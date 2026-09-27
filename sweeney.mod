@@ -3,7 +3,7 @@ TITLE Mammalian node of Ranvier (Sweeney, Mortimer & Durand 1987)
 COMMENT
 Sodium + leak membrane of the rabbit myelinated node (CRRSS model), as given in
 Sweeney JD, Mortimer JT, Durand D (1987), "Modeling of mammalian myelinated
-nerve for functional neuromuscular electrostimulation", IEEE EMBS 9:1577-1578.
+nerve for functional neuromuscular stimulation", IEEE EMBS 9:1577-1578.
 
 Rate constants are specified at 37 degC, so no temperature scaling is applied.
 Use with cm = 2.5 uF/cm2, Ra = 54.7 ohm*cm and a resting potential of -80 mV.
