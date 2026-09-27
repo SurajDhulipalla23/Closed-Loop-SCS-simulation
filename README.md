@@ -20,6 +20,7 @@ current to hold it at a target. This repository contains:
 | Neural surrogate (`surrogate/`) | Working, tested in CI |
 | Finite-element field (COMSOL) | Included, but the exported field cannot activate the fibers; needs a re-run ([details](#known-limitations)) |
 | Closed-loop controller (`control/`) | Working in simulation, tested in CI |
+| Comparison with human recordings (`validation/`) | Against published summary statistics from one study; agrees on threshold, not on recording-dependent quantities |
 
 ## Results
 
@@ -89,11 +90,35 @@ coughs and walks:
   posture.
 - Holding the ECAP constant does not hold recruitment constant: with the cord
   close the controller reaches the target with about 15% of fibers, against 59%
-  at baseline.
+  at baseline. The model overstates the size of this effect (see below).
 
 This is a simulation on a synthetic posture scenario. Details, the comparison
 with a simpler controller and the limitations are in
 [control/README.md](control/README.md).
+
+### Against human recordings
+
+The model's posture effect was compared with ECAP growth curves from spinal
+cord stimulation patients, seated and supine, published by Brucker-Hahn et al.
+(*J Neural Eng* 2023).
+
+| Near posture relative to far | This model | Patients (12) |
+|---|---|---|
+| ECAP threshold | 64.7% lower | 65.7% lower (95% CI 59.1–73.0) |
+| ECAP growth rate | 290% higher | 178.5% higher (95% CI 157.1–202.7) |
+
+![Rise in growth rate against drop in threshold for this model, the published model and patients](validation/results/posture_comparison.png)
+
+- The drop in threshold agrees. The rise in growth rate is overstated about
+  1.4 times, because the homogeneous medium makes the recording too sensitive
+  to distance.
+- Absolute ECAPs are 4 to 10 times larger than the patients' medians.
+- The fibers respond too quickly to pulse width: a chronaxie of 24 µs against a
+  patient median of 258 µs.
+
+This compares summary statistics from one paper, not raw recordings. Details
+and what would fix each discrepancy are in
+[validation/README.md](validation/README.md).
 
 ## How the model works
 
@@ -118,11 +143,12 @@ with a simpler controller and the limitations are in
 ```bash
 pip install -r requirements.txt
 nrnivmodl                                              # compile sweeney.mod
-pytest                                                 # 32 tests, under a minute
+pytest                                                 # 39 tests, under a minute
 python nerve_3D.py --condition far --field analytic    # about 6 minutes
 python nerve_3D.py --condition near --field analytic --save ecap_near.png
 python -m surrogate.train --reuse                      # re-evaluate the saved surrogate
 python -m control.simulate                             # closed-loop experiment, about 2 minutes
+python -m validation.compare_posture                   # comparison with human recordings, seconds
 ```
 
 Add `--n-per-site 10` to `nerve_3D.py` for a run that takes seconds, and
@@ -138,7 +164,8 @@ dataset, retraining it and rebuilding the fast simulator are in
 | `sweeney.mod` | Node of Ranvier membrane mechanism for NEURON |
 | `surrogate/` | Surrogate code, dataset, trained ensemble, results and write-up |
 | `control/` | Fast ECAP simulator, controllers, posture scenario, results and write-up |
-| `tests/` | Physics checks for the model, regression tests for the surrogate and controller |
+| `validation/` | Comparison with published human ECAP recordings, results and write-up |
+| `tests/` | Physics checks for the model, regression tests for the surrogate, controller and comparison |
 | `515Project.mph` | COMSOL model of the lower thoracic spinal cord and lead |
 | `Fiber*.csv`, `fiber*.csv` | COMSOL potential along three fiber paths, far and near postures |
 | `Electric*.csv` | Other COMSOL field exports; not used by the current code |
@@ -151,18 +178,21 @@ dataset, retraining it and rebuilding the fast simulator are in
   fiber fires at 6 mA in either posture; even the most excitable fiber would
   need about 1,000 mA. The
   exported potential varies by only about 0.03 mV per mA along each 10 mm
-  path. The likely cause is that the model is only 10 mm long with insulating
-  end faces, which makes the field nearly uniform along the cord. Fixing it
-  needs a COMSOL re-run with a much longer axial domain and exports that span
-  the whole fiber.
+  path. The cause is in the COMSOL geometry: the model is only 10 mm long and
+  each electrode is a solid metal cylinder running its full length, so the
+  current spreads evenly along it and the field does not vary along the cord.
+  Fixing it needs a COMSOL re-run with a much longer axial domain, short
+  contacts on an insulating lead body, and exports that span the whole fiber.
 - **The controller is tested in simulation only,** on a synthetic posture
   scenario with idealized ECAP measurements. It is not the Evoke's algorithm.
 - **Recording ignores tissue layers.** It uses a homogeneous medium rather than
   the finite-element model.
 - **Simplified fibers.** Single-compartment nodes and ideal myelin, not a
-  double-cable model such as MRG. The Sweeney rate constants were written from
-  the published model and have not been checked against a reference
-  implementation.
+  double-cable model such as MRG. The Sweeney parameters match the reference
+  implementation in Duke's `dendra-models`, but the membrane responds too
+  quickly to pulse width (chronaxie 24 µs against about 258 µs in patients).
+- **ECAPs are too large and too sensitive to distance** compared with patient
+  recordings, a consequence of the homogeneous medium.
 - **One pulse shape.** Monophasic and rectangular; clinical pulses are
   biphasic or triphasic.
 
