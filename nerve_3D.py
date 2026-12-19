@@ -1,243 +1,240 @@
-from neuron import h, gui
-from neuron.units import ms, mV
+"""ECAP model of the Evoke closed-loop spinal cord stimulator.
+
+Pipeline
+    extracellular potential along each fiber (COMSOL line export, or an
+    analytic point source for validation)
+    -> population of myelinated A-beta fibers (Sweeney et al. 1987 nodes)
+    -> tripolar recording of the evoked compound action potential (ECAP).
+
+Setup (once, from this folder):
+    nrnivmodl                     # compiles sweeney.mod
+
+Run:
+    python nerve_3D.py --condition far
+    python nerve_3D.py --condition near --field analytic --save ecap_near.png
+"""
+import argparse
+import sys
+from pathlib import Path
+
 import numpy as np
-import matplotlib.pyplot as plt
-from scipy.interpolate import griddata
-from scipy.interpolate import interp1d
-import pandas as pd
-from scipy.stats import norm
+from scipy.stats import truncnorm
 
-h.load_file('stdrun.hoc')
+import neuron
+from neuron import h
 
-h.tstop = 25 # [ms]: simulation
-h.dt = 0.01 # [ms]: timestep
+HERE = Path(__file__).resolve().parent
+h.load_file("stdrun.hoc")
 
-np.random.seed(0)
+# --- Fiber model (Sweeney, Mortimer & Durand 1987) -------------------------
+V_REST = -80.0        # [mV] resting membrane potential
+RHO_A = 54.7          # [ohm*cm] axoplasmic resistivity
+C_M = 2.5             # [uF/cm2] nodal membrane capacitance
+NODE_LEN_UM = 1.5     # [um] node of Ranvier length
+AXON_TO_FIBER = 0.6   # axon diameter / fiber diameter
+INL_PER_D = 100.0     # internodal length / fiber diameter
 
-potential = []
-potential_list = []
+# A-beta fiber diameters: N(9, 1) um truncated to the 6-12 um literature range
+D_MEAN, D_SD, D_MIN, D_MAX = 9.0, 1.0, 6.0, 12.0
+N_FIBERS_REAL = 30_000  # dorsal column fibers the simulated sample stands for
 
-def generate_axon_diameters(num_axons, mean_diameter, std_diameter):
-    diameters = np.random.normal(loc=mean_diameter, scale=std_diameter, size=num_axons)
-    return diameters
+# --- Geometry along the cord (z) -------------------------------------------
+# The COMSOL model spans z = 0..10 mm with the stimulating contact at its
+# centre. Fibers extend well past both ends so that neither sealed end sits
+# near the stimulation site or the recording contacts.
+Z_START = -20.0       # [mm] first node
+Z_END_MIN = 72.0      # [mm] fibers reach at least this far
+Z_STIM = 5.0          # [mm] stimulating contact
+Z_REC = 40.0          # [mm] centre contact of the recording tripole
+REC_SPACING = 4.0     # [mm] centre contact to each reference contact
+SIGMA_E = 2e-4        # [S/mm] homogeneous conductivity used for recording
 
-# Generate axon diameters
-n_axons = 5
-mean_diameter_small = 9  # µm
-std_dev = 2
-axon_diameters_a = generate_axon_diameters(n_axons, mean_diameter_small, std_dev)
-axon_diameters_a = np.round(axon_diameters_a, 2)
-axon_diameters_b = generate_axon_diameters(n_axons, mean_diameter_small, std_dev)
-axon_diameters_b = np.round(axon_diameters_b, 2)
-axon_diameters_a = generate_axon_diameters(n_axons, mean_diameter_small, std_dev)
-axon_diameters_a = np.round(axon_diameters_a, 2)
-axon_diameters_c = generate_axon_diameters(n_axons, mean_diameter_small, std_dev)
-axon_diameters_c = np.round(axon_diameters_b, 2)
+# --- Stimulus and integration ----------------------------------------------
+STIM_DELAY = 1.0      # [ms]
+STIM_DUR = 0.1        # [ms] monophasic pulse width
+DT = 0.005            # [ms]
+TSTOP = 6.0           # [ms] slowest fiber passes the recording site by ~3 ms
+SPIKE_THRESHOLD = -20.0  # [mV] a fiber "fired" if it crosses this at Z_REC
 
-file_name = 'ElectricPotential3D_far.csv'
-electric_field_data = np.genfromtxt(file_name, delimiter=',', skip_header=9)
-df = pd.DataFrame(electric_field_data, columns=['x-value', 'y-value', 'z-value', 'E-field'])
-
-file_name_a = 'FiberA_far.csv'
-electric_field_data_a = np.genfromtxt(file_name_a, delimiter=',', skip_header=9)
-
-file_name_b = 'FiberB_far.csv'
-electric_field_data_b = np.genfromtxt(file_name_b, delimiter=',', skip_header=9)
-
-file_name_c = 'FiberC_far.csv'
-electric_field_data_c = np.genfromtxt(file_name_c, delimiter=',', skip_header=9)
-
-# Convert x, y, z values from meters to millimeters by multiplying by 1000
-df['x-value'] *= 1000
-df['y-value'] *= 1000
-df['z-value'] *= 1000
-
-# Assuming E-field is directly proportional to the distance from the origin and its direction
-# Calculate vector components for 3D
-magnitude = np.sqrt(df['x-value']**2 + df['y-value']**2 + df['z-value']**2)
-df['Ex'] = df['E-field'] * df['x-value'] / magnitude
-df['Ey'] = df['E-field'] * df['y-value'] / magnitude
-df['Ez'] = df['E-field'] * df['z-value'] / magnitude
-
-# Handle cases where x, y, and z are 0 to avoid division by zero
-df.fillna(0, inplace=True)
-
-# Plotting in 3D
-fig = plt.figure()
-ax = fig.add_subplot(111, projection='3d')
-q = ax.quiver(df['x-value'], df['y-value'], df['z-value'], df['Ex'], df['Ey'], df['Ez'], length=5, normalize=True)
-ax.set_xlabel('X position (mm)')
-ax.set_ylabel('Y position (mm)')
-ax.set_zlabel('Z position (mm)')
-plt.title('3D Electric Field Visualization')
-
-plt.show()
-
-# Set Gaussian distribution parameters
-x_mean = 0.0015  # meters (converted to mm when used)
-y_mean = 0.00525    # meters (converted to mm when used)
-std_dev = 0.001  # meters (1000 mm to spread around mean)
-
-# Generate x, y positions for each axon according to a Gaussian distribution
-num_axons = len(np.concatenate([axon_diameters_a, axon_diameters_b, axon_diameters_c]))
-x_positions = norm.rvs(loc=x_mean, scale=std_dev, size=num_axons)
-y_positions = norm.rvs(loc=y_mean, scale=std_dev, size=num_axons)
-
-# Define axons and set positions
-axon_list = []
-for axon_index, D in enumerate(np.concatenate([axon_diameters_a, axon_diameters_b, axon_diameters_c])):
-
-    Vo = -80 # [mV]: resting membrane potential
-    n_nodes = 81 #  number of sections
-    #D = 11 #[um]
-    inl = 100*D # [um]: internodal length
-    rhoa = 54.7 # [ohm*cm]: axoplasmic resistivity
-    cm = 2.5 # [uF/cm**2]: specific membrane capacitance
-    L = 1.5 # [um]
-    nseg = 1 # spatial res
-
-    # material parameters
-    sigma_e = 1/5000 # [S/mm]: extracellular medium conductivity
-
-    #Simulation parameters
-    #0.1 ms (0.2 previously) monophasic cathodic pulse for Problem 2.3
-    delay = 1 # [ms]
-    amp = 6 # [mA]
-    e2f = 5 # [mm]
-    dur = 0.1 # [ms]
-    
-    nodes = [h.Section(name=f'axon[{axon_index}].node[{i}]') for i in range(n_nodes)]
-    node_x = []
-    node_y = []
-    node_z = []
-    for node_ind, node in enumerate(nodes):
-        node.nseg = nseg
-        node.diam = 0.6 * D
-        node.L = L
-        node.Ra = rhoa * ((L + inl) / L)
-        node.cm = cm
-        node.insert('extracellular')
-        for seg in node:
-            seg.extracellular.e = 0
-        if node_ind > 0:
-            node.connect(nodes[node_ind-1](1))
-        
-        # Assign 3D position to each node: axons are vertically aligned in z-direction
-        node_x.append(x_positions[axon_index])
-        node_y.append(y_positions[axon_index])
-        node_z.append(node_ind * inl * (1e-6))  # internodal length converted to mm
-
-    # print("X positions: {}".format(node_x)) # X position not working in gaussian
-    # print("Y positions: {}".format(node_y)) # Y position not working in gaussian
-    # print("Z positions: {}".format(node_z))
-    
-
-    axon_list.append(nodes)
+# COMSOL line exports and the electrode-to-fiber distance of each line [mm].
+# Distances follow the README (4.5/5/5.5 mm far, 3/3.5/4 mm near); the A/B/C
+# order is inferred from the exported potentials, A being the largest.
+SITES = {
+    "far": [("FiberA_far.csv", 4.5), ("FiberB_far.csv", 5.0), ("fiberC_far.csv", 5.5)],
+    "near": [("FiberA.csv", 3.0), ("FiberB.csv", 3.5), ("fiberC.csv", 4.0)],
+}
 
 
-    vol_mem = [h.Vector().record(sec(0.5)._ref_v) for sec in nodes]
-    tvec = h.Vector().record(h._ref_t)
-    im_rec = [h.Vector().record(sec(0.5)._ref_i_membrane) for sec in nodes]
+def load_mechanisms():
+    """Make sure the compiled 'sweeney' mechanism is available."""
+    def available():
+        try:
+            h.Section(name="probe").insert("sweeney")
+            return True
+        except ValueError:
+            return False
 
-    # Determine the location of each node for interpolation
-    # print("node positions = {node_positions}".format(node_positions = node_positions))
-    # Interpolate electric field data to find potential at each node
-    node_positions = np.column_stack((node_x,node_y, node_z))
-    # points = electric_field_data[:, :3]  # x, y, z positions
-    # values = electric_field_data[:, 3]   # Electric potential
-    # node_potentials = griddata(points, values, node_positions, method='linear')
-    if axon_index < 10:
-        points_a = electric_field_data_a[:, 0]  # x positions
-        values_a = electric_field_data_a[:, 1]   # Electric potential
-        interp_a = interp1d(points_a, values_a, kind='linear', bounds_error=False, fill_value='extrapolate')
-        node_potentials = interp_a(node_z)
-        node_potentials = np.nan_to_num(node_potentials, nan=0.0)
-    if axon_index < 20:
-        points_b = electric_field_data_b[:, 0]  # x positions
-        values_b = electric_field_data_b[:, 1]   # Electric potential
-        interp_b = interp1d(points_b, values_b, kind='linear', bounds_error=False, fill_value='extrapolate')
-        node_potentials = interp_b(node_z)
-        node_potentials = np.nan_to_num(node_potentials, nan=0.0)
-    else:
-        points_c = electric_field_data_c[:, 0]  # x positions
-        values_c = electric_field_data_c[:, 1]   # Electric potential
-        interp_c = interp1d(points_c, values_c, kind='linear', bounds_error=False, fill_value='extrapolate')
-        node_potentials = interp_a(node_z)
-        node_potentials = np.nan_to_num(node_potentials, nan=0.0)
-
-    print(node_potentials)
-    V1_sum= []
-    V2_sum = []
-    V3_sum = []
-
-    def update_field():
-        V1_rec = []
-        V2_rec = []
-        V3_rec = []
-        for node_ind, node in enumerate(nodes):
-            x_loc_1 = 1e-3*(inl*node_ind - 40000) #35mm from end of axon
-            x_loc_2 = 1e-3*(inl*node_ind - 36000) #4mm from center electrode
-            x_loc_3 = 1e-3*(inl*node_ind - 44000) #4mm from center electrode
-            # x_loc_1 = 1e-3*(inl*node_ind - 4000) #35mm from end of axon
-            # x_loc_2 = 1e-3*(inl*node_ind - 3000) #4mm from center electrode
-            # x_loc_3 = 1e-3*(inl*node_ind - 5000) #4mm from center electrode
-            
-            r_1 = np.sqrt(x_loc_1**2 + e2f**2) # [mm]
-            r_2 = np.sqrt(x_loc_2**2 + e2f**2) # [mm]
-            r_3 = np.sqrt(x_loc_3**2 + e2f**2) # [mm]
-            
-            # node(0.5).e_extracellular = e_stim_obj.i/(4*sigma_e*np.pi*r_4)
-            node(0.5).e_extracellular = node_potentials[node_ind] * 6 #adjusting for the actual stimulation current
-            # print("voltage: {}".format(node_potentials[node_ind]))
-            V1 = (node(0.5).i_membrane*1e-8*(0.6*np.pi*D*L))/(4*sigma_e*np.pi*r_1)
-            V1_rec.append(V1)
-            V2 = (node(0.5).i_membrane*1e-8*(0.6*np.pi*D*L))/(4*sigma_e*np.pi*r_2)
-            V2_rec.append(V2)
-            V3 = (node(0.5).i_membrane*1e-8*(0.6*np.pi*D*L))/(4*sigma_e*np.pi*r_3)
-            V3_rec.append(V3)
-        
-        V1_sum.append(np.sum(V1_rec))
-        V2_sum.append(np.sum(V2_rec)) 
-        V3_sum.append(np.sum(V3_rec))     
-    
-    t_array = []
-
-    # time integrate with constant time step
-    def my_advance():
-        update_field()
-        global voltage
-        voltage = np.array(V1_sum) - ((np.array(V2_sum) + np.array(V3_sum))/2)
-        # print("voltag:{}".format(voltage))
-        t = len(t_array) * h.dt
-        t_array.append(t)
-        h.fadvance()
-    # this is somewhat of a "hack" to change the default run procedure in HOC
-    h(r"""
-    proc advance() {
-    nrnpython("my_advance()")
-    }""")
-
-    h.finitialize(Vo)
-    h.continuerun(h.tstop)
-    potential.append(voltage)
+    if not available():          # not auto-loaded from the current directory
+        neuron.load_mechanisms(str(HERE), warn_if_already_loaded=False)
+    if not available():
+        sys.exit(f"The 'sweeney' mechanism is not compiled. Run `nrnivmodl` in {HERE} first.")
 
 
-# print(potential)
-small_total_voltage = []
-large_total_voltage = []
+def comsol_potential(csv_name, z_nodes_mm):
+    """Potential at each node [mV per mA of stimulus] from a COMSOL line export.
 
-small_total_voltage = np.sum(potential[:45], axis=0)
-large_total_voltage = np.sum(potential[45:], axis=0)
-total_voltage = np.sum(potential, axis = 0)
-# potential_list.append(total_voltage)
+    COMSOL exports arc length in metres and potential in volts for a 1 mA
+    source. Outside the exported line the edge value is held: the export only
+    covers the 10 mm FEM domain, and extrapolating its slope is not justified.
+    """
+    data = np.genfromtxt(HERE / csv_name, delimiter=",", comments="%")
+    z_mm, v_mv = data[:, 0] * 1e3, data[:, 1] * 1e3
+    return np.interp(z_nodes_mm, z_mm, v_mv)
 
 
-plt.plot(t_array, total_voltage*(5e6), label = "total voltage")
-# plt.plot(t_array, small_total_voltage, label = "small diameter fibers")
-# plt.plot(t_array, potential_list, label = "large diameter fibers")
-plt.xlabel("Time (ms)")
-plt.ylabel("Transmembrane Potential (V)")
-plt.title("Compound Nerve Action Potential (CNAP)")
-# plt.legend(["total_voltage", "small diameter fibers", "large diameter fibers"], loc="lower right")
-plt.show()
+def analytic_potential(dist_mm, z_nodes_mm):
+    """Potential [mV per mA] of a point source in a homogeneous medium."""
+    r = np.hypot(z_nodes_mm - Z_STIM, dist_mm)
+    return 1.0 / (4 * np.pi * SIGMA_E * r)
 
+
+class Fiber:
+    """Myelinated fiber: active nodes joined by perfectly insulated internodes."""
+
+    def __init__(self, index, diameter_um):
+        self.diameter = diameter_um
+        inl_um = INL_PER_D * diameter_um
+        n_nodes = int(np.ceil((Z_END_MIN - Z_START) * 1e3 / inl_um)) + 1
+        self.z = Z_START + np.arange(n_nodes) * inl_um * 1e-3            # [mm]
+        axon_diam = AXON_TO_FIBER * diameter_um
+        self.node_area = np.pi * axon_diam * NODE_LEN_UM * 1e-8           # [cm2]
+
+        self.nodes = []
+        for i in range(n_nodes):
+            node = h.Section(name=f"fiber[{index}].node[{i}]")
+            node.nseg = 1
+            node.diam = axon_diam
+            node.L = NODE_LEN_UM
+            # lump the internode's axial resistance into the node
+            node.Ra = RHO_A * (NODE_LEN_UM + inl_um) / NODE_LEN_UM
+            node.cm = C_M
+            node.insert("sweeney")
+            node.insert("extracellular")
+            if i > 0:
+                node.connect(self.nodes[-1](1))
+            self.nodes.append(node)
+
+        self.i_mem = [h.Vector().record(n(0.5)._ref_i_membrane) for n in self.nodes]
+        probe = self.nodes[int(np.argmin(np.abs(self.z - Z_REC)))]
+        self.v_probe = h.Vector().record(probe(0.5)._ref_v)
+
+    def set_field(self, phi_mv):
+        for node, phi in zip(self.nodes, phi_mv):
+            node(0.5).e_extracellular = phi
+
+    def fired(self):
+        return np.array(self.v_probe).max() > SPIKE_THRESHOLD
+
+    def recorded_potential(self, dist_mm):
+        """Single-fiber contribution to the tripolar recording [mV].
+
+        Each node is a point current source in a homogeneous medium
+        (reciprocity). This ignores the tissue layers of the FEM; replacing it
+        needs a COMSOL export with unit current at the recording contact.
+        """
+        current = np.array([np.array(v) for v in self.i_mem]) * self.node_area  # [mA]
+
+        def contact(z_contact):
+            r = np.hypot(self.z - z_contact, dist_mm)                     # [mm]
+            return (current / (4 * np.pi * SIGMA_E * r[:, None])).sum(axis=0)
+
+        references = contact(Z_REC - REC_SPACING) + contact(Z_REC + REC_SPACING)
+        return contact(Z_REC) - 0.5 * references
+
+
+def simulate_site(diameters, phi_fn, dist_mm, amp_ma):
+    """Stimulate every fiber at one location. Returns (t, summed ECAP [mV], n fired)."""
+    fibers = [Fiber(i, d) for i, d in enumerate(diameters)]
+    fields = [phi_fn(f.z) * amp_ma for f in fibers]
+    t_vec = h.Vector().record(h._ref_t)
+
+    h.dt = DT
+    h.finitialize(V_REST)
+    h.continuerun(STIM_DELAY)
+    for fiber, field in zip(fibers, fields):      # pulse on
+        fiber.set_field(field)
+    h.continuerun(STIM_DELAY + STIM_DUR)
+    for fiber, field in zip(fibers, fields):      # pulse off
+        fiber.set_field(np.zeros_like(field))
+    h.continuerun(TSTOP)
+
+    ecap = sum(f.recorded_potential(dist_mm) for f in fibers)
+    n_fired = sum(f.fired() for f in fibers)
+    return np.array(t_vec), ecap, n_fired
+
+
+def ecap_amplitude(t, ecap):
+    """N1-P2 amplitude: trough after the stimulus artifact to the following peak."""
+    after = t > STIM_DELAY + STIM_DUR + 0.3
+    t, ecap = t[after], ecap[after]
+    i_n1 = int(np.argmin(ecap))
+    return ecap[i_n1:].max() - ecap[i_n1]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--condition", choices=SITES, default="far",
+                        help="electrode-to-fiber distance set (default: far)")
+    parser.add_argument("--field", choices=["comsol", "analytic"], default="comsol",
+                        help="source of the extracellular potential (default: comsol)")
+    parser.add_argument("--amp-ma", type=float, default=-6.0,
+                        help="stimulus amplitude in mA, negative = cathodic (default: -6)")
+    parser.add_argument("--n-per-site", type=int, default=100,
+                        help="fibers simulated at each of the 3 locations (default: 100)")
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--save", metavar="PNG", help="save the plot instead of showing it")
+    parser.add_argument("--no-plot", action="store_true")
+    args = parser.parse_args()
+
+    load_mechanisms()
+    rng = np.random.default_rng(args.seed)
+    diameter_dist = truncnorm((D_MIN - D_MEAN) / D_SD, (D_MAX - D_MEAN) / D_SD,
+                              loc=D_MEAN, scale=D_SD)
+
+    total, n_fired, n_sim = 0.0, 0, 0
+    for csv_name, dist_mm in SITES[args.condition]:
+        diameters = diameter_dist.rvs(args.n_per_site, random_state=rng)
+        if args.field == "comsol":
+            phi_fn = lambda z, name=csv_name: comsol_potential(name, z)
+        else:
+            phi_fn = lambda z, d=dist_mm: analytic_potential(d, z)
+        t, ecap, fired = simulate_site(diameters, phi_fn, dist_mm, args.amp_ma)
+        print(f"  {dist_mm:.1f} mm: {fired}/{len(diameters)} fibers fired")
+        total, n_fired, n_sim = total + ecap, n_fired + fired, n_sim + len(diameters)
+
+    # scale the simulated sample up to the full population, mV -> uV
+    ecap_uv = total * (N_FIBERS_REAL / n_sim) * 1e3
+    amplitude = ecap_amplitude(t, ecap_uv)
+    print(f"{args.condition} / {args.field} field / {args.amp_ma:g} mA: "
+          f"{n_fired}/{n_sim} fibers fired, ECAP N1-P2 = {amplitude:.2f} uV")
+    if n_fired == 0:
+        print("No fiber fired: the trace is stimulus artifact only, not an ECAP.")
+
+    if not args.no_plot:
+        import matplotlib
+        if args.save:
+            matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        plt.plot(t, ecap_uv)
+        plt.xlabel("Time (ms)")
+        plt.ylabel("Recorded potential (µV)")
+        plt.title(f"ECAP, {args.condition} condition ({n_fired}/{n_sim} fibers fired)")
+        plt.tight_layout()
+        if args.save:
+            plt.savefig(args.save, dpi=150)
+        else:
+            plt.show()
+
+
+if __name__ == "__main__":
+    main()
