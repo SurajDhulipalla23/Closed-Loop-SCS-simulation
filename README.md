@@ -1,4 +1,7 @@
 # Closed-Loop-SCS-simulation
+
+[![CI](https://github.com/SurajDhulipalla23/Closed-Loop-SCS-simulation/actions/workflows/ci.yml/badge.svg)](https://github.com/SurajDhulipalla23/Closed-Loop-SCS-simulation/actions/workflows/ci.yml)
+
 Modeling the Evoke closed-loop Spinal Cord Stimulator using COMSOL and NEURON. The most important code is in Nerve3D.py and all of the .csv files are direct imports from COMSOL modeling. To find the COMSOL modeling, see 515project.mph
 
 ## Neural surrogate
