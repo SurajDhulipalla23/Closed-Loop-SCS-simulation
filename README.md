@@ -1,5 +1,12 @@
 # Closed-Loop-SCS-simulation
+
+[![CI](https://github.com/SurajDhulipalla23/Closed-Loop-SCS-simulation/actions/workflows/ci.yml/badge.svg)](https://github.com/SurajDhulipalla23/Closed-Loop-SCS-simulation/actions/workflows/ci.yml)
+
 Modeling the Evoke closed-loop Spinal Cord Stimulator using COMSOL and NEURON. The most important code is in Nerve3D.py and all of the .csv files are direct imports from COMSOL modeling. To find the COMSOL modeling, see 515project.mph
+
+## Neural surrogate
+
+A CNN ensemble that predicts fiber activation thresholds from the extracellular field, roughly 3,000 times faster than NEURON, tested on electrode configurations, distances and fiber diameters it was not trained on. See [surrogate/README.md](surrogate/README.md).
 
 
 Modeling
