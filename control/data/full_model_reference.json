@@ -1,0 +1,7 @@
+[
+  {"posture": "far", "distance_mm": 5.0, "current_ma": 4.5, "fired": 106, "ecap_uv": 145.46},
+  {"posture": "far", "distance_mm": 5.0, "current_ma": 6.0, "fired": 214, "ecap_uv": 229.61},
+  {"posture": "far", "distance_mm": 5.0, "current_ma": 8.0, "fired": 283, "ecap_uv": 271.32},
+  {"posture": "near", "distance_mm": 3.5, "current_ma": 2.0, "fired": 131, "ecap_uv": 334.07},
+  {"posture": "near", "distance_mm": 3.5, "current_ma": 6.0, "fired": 300, "ecap_uv": 606.09}
+]
