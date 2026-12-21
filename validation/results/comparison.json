@@ -1,0 +1,276 @@
+{
+  "definitions": {
+    "ecap_threshold": "hinge point of a least-squares fit ECAP = growth_rate * max(0, current - threshold)",
+    "sweep": "0 to 1.4 x the current that recruits 10% of fibers",
+    "far_mm": 5.0,
+    "near_mm": 3.5
+  },
+  "model": {
+    "far": {
+      "distance_mm": 5.0,
+      "ecap_threshold_ma": 2.6599999999999997,
+      "growth_rate_uv_per_ma": 79.71709908767257,
+      "sweep_top_ma": 4.96,
+      "ecap_at_top_uv": 171.91978488975798,
+      "recruited_at_top_pct": 45.0
+    },
+    "near": {
+      "distance_mm": 3.5,
+      "ecap_threshold_ma": 0.9399999999999998,
+      "growth_rate_uv_per_ma": 310.8458021327971,
+      "sweep_top_ma": 1.9000000000000001,
+      "ecap_at_top_uv": 301.5042925064447,
+      "recruited_at_top_pct": 39.666666666666664
+    },
+    "near_vs_far": {
+      "ecap_threshold_lower_pct": 64.66165413533835,
+      "growth_rate_higher_pct": 289.9361688901023
+    },
+    "scaling_only_growth_rate_higher_pct": 182.9787234042554
+  },
+  "model_matched_to_patient_threshold_drop": {
+    "ecap_threshold_lower_pct": 65.78947368421053,
+    "growth_rate_higher_pct": 302.53312994260347,
+    "distance_mm": 3.465475
+  },
+  "model_sweep": [
+    {
+      "ecap_threshold_lower_pct": 5.6390977443609,
+      "growth_rate_higher_pct": 9.002213583226638,
+      "distance_mm": 4.9
+    },
+    {
+      "ecap_threshold_lower_pct": 11.27819548872182,
+      "growth_rate_higher_pct": 18.132440582629172,
+      "distance_mm": 4.8
+    },
+    {
+      "ecap_threshold_lower_pct": 16.541353383458645,
+      "growth_rate_higher_pct": 28.309995610984863,
+      "distance_mm": 4.7
+    },
+    {
+      "ecap_threshold_lower_pct": 21.42857142857143,
+      "growth_rate_higher_pct": 40.56996069255794,
+      "distance_mm": 4.6
+    },
+    {
+      "ecap_threshold_lower_pct": 26.315789473684216,
+      "growth_rate_higher_pct": 53.41695339466601,
+      "distance_mm": 4.5
+    },
+    {
+      "ecap_threshold_lower_pct": 30.827067669172937,
+      "growth_rate_higher_pct": 68.2641270757466,
+      "distance_mm": 4.4
+    },
+    {
+      "ecap_threshold_lower_pct": 35.338345864661655,
+      "growth_rate_higher_pct": 83.93272262250898,
+      "distance_mm": 4.3
+    },
+    {
+      "ecap_threshold_lower_pct": 39.47368421052633,
+      "growth_rate_higher_pct": 102.59033717651258,
+      "distance_mm": 4.2
+    },
+    {
+      "ecap_threshold_lower_pct": 43.609022556390975,
+      "growth_rate_higher_pct": 121.65252290601161,
+      "distance_mm": 4.1
+    },
+    {
+      "ecap_threshold_lower_pct": 47.74436090225564,
+      "growth_rate_higher_pct": 141.3043708821739,
+      "distance_mm": 4.0
+    },
+    {
+      "ecap_threshold_lower_pct": 51.127819548872175,
+      "growth_rate_higher_pct": 169.9273317974736,
+      "distance_mm": 3.9
+    },
+    {
+      "ecap_threshold_lower_pct": 54.88721804511278,
+      "growth_rate_higher_pct": 192.6887898141425,
+      "distance_mm": 3.8
+    },
+    {
+      "ecap_threshold_lower_pct": 58.27067669172932,
+      "growth_rate_higher_pct": 223.74501414399387,
+      "distance_mm": 3.7
+    },
+    {
+      "ecap_threshold_lower_pct": 61.654135338345874,
+      "growth_rate_higher_pct": 253.70634930083565,
+      "distance_mm": 3.6
+    },
+    {
+      "ecap_threshold_lower_pct": 64.66165413533835,
+      "growth_rate_higher_pct": 289.9361688901023,
+      "distance_mm": 3.5
+    },
+    {
+      "ecap_threshold_lower_pct": 67.66917293233084,
+      "growth_rate_higher_pct": 330.15719607226816,
+      "distance_mm": 3.4
+    },
+    {
+      "ecap_threshold_lower_pct": 70.67669172932331,
+      "growth_rate_higher_pct": 372.4382029469401,
+      "distance_mm": 3.3
+    },
+    {
+      "ecap_threshold_lower_pct": 73.30827067669173,
+      "growth_rate_higher_pct": 419.9584443733201,
+      "distance_mm": 3.2
+    },
+    {
+      "ecap_threshold_lower_pct": 75.18796992481202,
+      "growth_rate_higher_pct": 494.600971819441,
+      "distance_mm": 3.1
+    },
+    {
+      "ecap_threshold_lower_pct": 77.44360902255639,
+      "growth_rate_higher_pct": 568.6648380446982,
+      "distance_mm": 3.0
+    },
+    {
+      "ecap_threshold_lower_pct": 79.69924812030075,
+      "growth_rate_higher_pct": 641.9912282033232,
+      "distance_mm": 2.9
+    },
+    {
+      "ecap_threshold_lower_pct": 81.57894736842105,
+      "growth_rate_higher_pct": 749.4187705766311,
+      "distance_mm": 2.8
+    },
+    {
+      "ecap_threshold_lower_pct": 83.0827067669173,
+      "growth_rate_higher_pct": 892.4371569313197,
+      "distance_mm": 2.7
+    },
+    {
+      "ecap_threshold_lower_pct": 84.58646616541353,
+      "growth_rate_higher_pct": 1080.3517413687878,
+      "distance_mm": 2.6
+    },
+    {
+      "ecap_threshold_lower_pct": 86.09022556390977,
+      "growth_rate_higher_pct": 1266.861790892439,
+      "distance_mm": 2.5
+    }
+  ],
+  "wider_sweep_check": {
+    "ecap_threshold_lower_pct": 65.40084388185655,
+    "growth_rate_higher_pct": 295.41704917994286
+  },
+  "patients": {
+    "mixed_model": {
+      "ecap_threshold_lower_pct": {
+        "estimate": 65.7,
+        "ci95": [
+          59.1,
+          73.0
+        ]
+      },
+      "growth_rate_higher_pct": {
+        "estimate": 178.5,
+        "ci95": [
+          157.1,
+          202.7
+        ]
+      }
+    },
+    "medians": {
+      "seated": {
+        "ecap_threshold_ma": 4.5,
+        "growth_rate_uv_per_ma": 18.4
+      },
+      "supine": {
+        "ecap_threshold_ma": 2.0,
+        "growth_rate_uv_per_ma": 32.0
+      }
+    },
+    "medians_supine_vs_seated": {
+      "ecap_threshold_lower_pct": 55.55555555555556,
+      "growth_rate_higher_pct": 73.91304347826089
+    }
+  },
+  "recruitment_at_equal_ecap": [
+    {
+      "ecap_uv": 32.23448479940553,
+      "far_recruited_pct": 3.0,
+      "near_recruited_pct": 1.3333333333333335,
+      "far_current_ma": 3.1205587387084925,
+      "near_current_ma": 1.1581424474934465,
+      "far_over_near": 2.2499999999999996,
+      "published_far_over_near": 1.762962962962963,
+      "published_far_recruited_pct": 2.3800000000000003
+    },
+    {
+      "ecap_uv": 115.31745178855269,
+      "far_recruited_pct": 28.999999999999996,
+      "near_recruited_pct": 5.0,
+      "far_current_ma": 4.2558684349060005,
+      "near_current_ma": 1.2232626676814107,
+      "far_over_near": 5.799999999999999,
+      "published_far_over_near": 1.9406952965235174,
+      "published_far_recruited_pct": 28.470000000000002
+    }
+  ],
+  "strength_duration": {
+    "model": {
+      "rheobase_ma": 2.8260355392897636,
+      "chronaxie_us": 23.54629767649931
+    },
+    "model_thresholds": {
+      "pulse_width_ms": [
+        0.09,
+        0.12,
+        0.15,
+        0.2,
+        0.3
+      ],
+      "fibers": 60,
+      "threshold_ma_at_10pct": [
+        3.64497630300612,
+        3.37885498859848,
+        3.235602622086646,
+        3.1236941138573555,
+        3.0650475068825833
+      ],
+      "threshold_ma_median": [
+        5.621321912851452,
+        5.189790790827638,
+        4.969760687435793,
+        4.7913781680075545,
+        4.695065003721819
+      ]
+    },
+    "patients": {
+      "subjects": 16,
+      "pulse_width_us": [
+        90,
+        300
+      ],
+      "chronaxie_us": {
+        "median": 258.2,
+        "range": [
+          32.2,
+          1295.3
+        ]
+      },
+      "rheobase_ma": {
+        "median": 1.6,
+        "range": [
+          0.1,
+          8.1
+        ]
+      }
+    },
+    "published_model": {
+      "chronaxie_us": 668.5,
+      "rheobase_ma": 0.6
+    }
+  }
+}

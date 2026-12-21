@@ -33,7 +33,9 @@ ECAP of 191 µV with 59% of fibers recruited.
   recording contacts are close too and every fiber produces a larger signal, so
   the controller reaches the same ECAP with about 15% of fibers instead of 59%.
   Whether the ECAP or the recruited fraction is the right thing to hold is a
-  clinical question this model cannot answer.
+  clinical question this model cannot answer. The size of this effect is
+  overstated: a published model with tissue layers finds a ratio of about 2
+  where this one finds about 6 (see [validation/README.md](../validation/README.md)).
 
 ## Two controllers
 

@@ -1,0 +1,38 @@
+{
+  "source": "Brucker-Hahn et al., Evoked compound action potentials during spinal cord stimulation: effects of posture and pulse width on signal features and neural activation within the spinal cord. J Neural Eng (2023). doi:10.1088/1741-2552/aceca4 (open access, CC BY 4.0)",
+  "note": "Numbers transcribed from the article text. Seated is the far posture, supine the near posture.",
+  "patients": {
+    "subjects_with_both_postures": 12,
+    "pulse_width_us": [100, 200],
+    "median": {
+      "seated": {"ecap_threshold_ma": 4.5, "growth_rate_uv_per_ma": 18.4},
+      "supine": {"ecap_threshold_ma": 2.0, "growth_rate_uv_per_ma": 32.0}
+    },
+    "mixed_model_supine_vs_seated": {
+      "ecap_threshold_lower_pct": {"estimate": 65.7, "ci95": [59.1, 73.0]},
+      "growth_rate_higher_pct": {"estimate": 178.5, "ci95": [157.1, 202.7]}
+    },
+    "all_datasets": {
+      "datasets": 284, "subjects": 45,
+      "ecap_threshold_ma": {"median": 5.2, "range": [0.6, 20.7]},
+      "growth_rate_uv_per_ma": {"median": 12.3, "range": [0.8, 171.7]},
+      "ecap_at_discomfort_uv": {"median": 19.4, "range": [3.4, 235.4]}
+    },
+    "strength_duration": {"subjects": 16, "pulse_width_us": [90, 300],
+                          "chronaxie_us": {"median": 258.2, "range": [32.2, 1295.3]},
+                          "rheobase_ma": {"median": 1.6, "range": [0.1, 8.1]}}
+  },
+  "published_model": {
+    "fibers": 10000,
+    "protocol": "growth curve up to 1.4 x the current that activates 10% of fibers",
+    "dorsal_csf_mm": {
+      "3.2_to_2.0": {"ecap_threshold_lower_pct": 50.0, "growth_rate_higher_pct": 92.5},
+      "3.2_to_4.4": {"ecap_threshold_higher_pct": 78.1, "growth_rate_lower_pct": 42.0}
+    },
+    "fibers_at_equal_ecap": [
+      {"ecap_uv": 4, "near_2.0_mm": 135, "far_4.4_mm": 238},
+      {"ecap_uv": 25, "near_2.0_mm": 1467, "far_4.4_mm": 2847}
+    ],
+    "strength_duration": {"chronaxie_us": 668.5, "rheobase_ma": 0.6}
+  }
+}
