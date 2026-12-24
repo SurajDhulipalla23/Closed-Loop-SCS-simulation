@@ -20,6 +20,7 @@ current to hold it at a target. This repository contains:
 | Neural surrogate (`surrogate/`) | Working, tested in CI |
 | Finite-element field (COMSOL) | Included, but the exported field cannot activate the fibers; needs a re-run ([details](#known-limitations)) |
 | Closed-loop controller (`control/`) | Working in simulation, tested in CI |
+| MCP server (`scs_mcp/`) | Working, tested in CI |
 | Comparison with human recordings (`validation/`) | Against published summary statistics from one study; agrees on threshold, not on recording-dependent quantities |
 
 ## Results
@@ -120,6 +121,17 @@ This compares summary statistics from one paper, not raw recordings. Details
 and what would fix each discrepancy are in
 [validation/README.md](validation/README.md).
 
+### Use it from an assistant
+
+`scs_mcp/` wraps the simulator, the surrogate and the controllers as an
+[MCP](https://modelcontextprotocol.io) server with six tools, so an assistant
+such as Claude can run sweeps, find the current for a target ECAP or
+recruitment, and test a controller by calling the model. For example, asked for
+a 150 µV ECAP it proposes 4.5 mA at the baseline posture and reports that the
+same current would give 262 µV if the cord moved 0.5 mm closer. Setup and the
+tool list are in [scs_mcp/README.md](scs_mcp/README.md). It is a research
+simulation, not a tool for programming a real stimulator.
+
 ## How the model works
 
 1. **Field.** The extracellular potential along each fiber for 1 mA of
@@ -143,12 +155,13 @@ and what would fix each discrepancy are in
 ```bash
 pip install -r requirements.txt
 nrnivmodl                                              # compile sweeney.mod
-pytest                                                 # 39 tests, under a minute
+pytest                                                 # 61 tests, under a minute
 python nerve_3D.py --condition far --field analytic    # about 6 minutes
 python nerve_3D.py --condition near --field analytic --save ecap_near.png
 python -m surrogate.train --reuse                      # re-evaluate the saved surrogate
 python -m control.simulate                             # closed-loop experiment, about 2 minutes
 python -m validation.compare_posture                   # comparison with human recordings, seconds
+python -m scs_mcp                                      # MCP server over stdio (see scs_mcp/README.md)
 ```
 
 Add `--n-per-site 10` to `nerve_3D.py` for a run that takes seconds, and
@@ -165,7 +178,8 @@ dataset, retraining it and rebuilding the fast simulator are in
 | `surrogate/` | Surrogate code, dataset, trained ensemble, results and write-up |
 | `control/` | Fast ECAP simulator, controllers, posture scenario, results and write-up |
 | `validation/` | Comparison with published human ECAP recordings, results and write-up |
-| `tests/` | Physics checks for the model, regression tests for the surrogate, controller and comparison |
+| `scs_mcp/` | MCP server exposing the model as tools for an assistant |
+| `tests/` | Physics checks for the model; tests for the surrogate, controller, comparison and MCP server |
 | `515Project.mph` | COMSOL model of the lower thoracic spinal cord and lead |
 | `Fiber*.csv`, `fiber*.csv` | COMSOL potential along three fiber paths, far and near postures |
 | `Electric*.csv` | Other COMSOL field exports; not used by the current code |

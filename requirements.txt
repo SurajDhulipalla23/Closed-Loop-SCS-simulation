@@ -8,3 +8,4 @@ pandas
 torch
 scikit-learn
 pytest
+mcp>=2,<3
