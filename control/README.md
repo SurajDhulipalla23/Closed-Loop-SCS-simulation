@@ -128,6 +128,110 @@ recruited.
   at six operating points (three CSF thicknesses, two currents each) the
   number of fibers firing agrees within one and the ECAP within 1.2%.
 
+## An Inceptiv-style loop
+
+The controllers above hold a target ECAP, the principle of Saluda's Evoke.
+Medtronic's Inceptiv is described differently: it watches for the ECAP to
+cross thresholds. `inceptiv.py` models that rule on the finite-element
+simulator and compares it with the others.
+
+**This is not Medtronic's algorithm.** The published descriptions give its
+structure and how patients were programmed. They do not give its step sizes,
+which are assumptions here.
+
+| | Value | Source |
+|---|---|---|
+| Sensing | Every pulse, 50 per second | Published |
+| Rule | ECAP above an upper threshold: lower the current. Below a lower threshold: raise it back to the programmed setting. In between: hold | Published |
+| Lead | Eight 3 mm contacts, 4 mm apart | Medtronic's compact 1x8 lead; the lead a patient has varies |
+| Stimulation | Guarded cathode | Published, for the research system that preceded the device |
+| Recording | The two contacts at the far end of the lead, 35 and 42 mm from the cathode | Published, same system |
+| Perception threshold | The ECAP threshold: 6.8 mA at baseline | Published: the two agree within 0.5 dB |
+| Discomfort threshold | 1.3 times perception: 8.9 mA, an ECAP of 55 µV | Published average |
+| Programmed current | 0.89 times perception: 6.1 mA | Published average |
+| Upper threshold | The ECAP midway between perception and discomfort: 20 µV | **Assumption** |
+| Lower threshold | Half the upper: 10 µV | **Assumption** |
+| Step down, step up | 5% and 1% of the programmed current per pulse | **Assumption**; published only as "rapid" down, "gradual" up, and programmable |
+| Pulse | 0.1 ms, one phase | The device's is biphasic |
+
+### Programmed just below perception
+
+This is how the device is most often programmed. There is no ECAP at rest, so
+there is nothing for a target-holding controller to hold; the threshold rule
+needs none.
+
+| | Fixed current | Threshold rule |
+|---|---|---|
+| Pulses with the ECAP above the discomfort level | 25.0% | **0.03%** (one pulse, in the cough) |
+| Largest ECAP | 232 µV | 55 µV |
+| Most fibers recruited | 20.7% | 3.3% |
+| Pulses at the programmed current | 100% | 72.4% |
+| Lowest current | 6.1 mA | 3.2 mA |
+
+![Posture, current and ECAP when programmed below perception](results/inceptiv/below_perception.png)
+
+- **Fixed current is silent at rest and far too strong lying down.** The same
+  6.1 mA that recruits nothing at 3.2 mm of CSF recruits a fifth of the fibers
+  at 2.0 mm, with an ECAP four times the discomfort level.
+- **The threshold rule removes it.** It cuts the current by up to 48% while the
+  patient lies down and during the cough, and holds the ECAP between its two
+  thresholds. One pulse of 3,000, at the start of the cough, exceeds the
+  discomfort level.
+- **It gives the current back.** The programmed current is delivered on 72% of
+  pulses; the rest are the 16 seconds lying down and the second after the
+  cough.
+- **The step sizes barely matter here.** Across 25 combinations (1 to 20% down,
+  0.25 to 5% up) the ECAP is above the discomfort level on at most 0.2% of
+  pulses, and the programmed current is delivered on 63 to 74%.
+
+### Programmed above perception
+
+The same scenario with the current at 11.8 mA, where the ECAP is 147 µV and
+19% of fibers are recruited, so a target can be held. The thresholds are set
+10% either side of that ECAP.
+
+| | Fixed current | Threshold rule | Threshold rule, may exceed programmed | Target holding (proportional step) |
+|---|---|---|---|---|
+| Pulses within ±20% of target | 66.1% | 90.9% | 91.1% | **99.4%** |
+| Pulses above 150% of target | 26.5% | 0.0% | 0.0% | 0.0% |
+| RMS ECAP error | 95% | 13.3% | 13.0% | **5.4%** |
+| ECAP range | 91–468 µV | 10–207 µV | 10–207 µV | 85–204 µV |
+
+![Posture, current and ECAP when programmed above perception](results/inceptiv/above_perception.png)
+
+- **Both closed loops remove the overstimulation.** That is the stated purpose
+  of the threshold rule and it achieves it.
+- **Holding a target is tighter.** The threshold rule leaves the ECAP anywhere
+  inside its band, and its slow recovery undershoots after each fast cut: the
+  ECAP falls to 10 µV for about a second after the cough.
+- **Here the step sizes matter.** In-window pulses range from 60% (20% down,
+  0.25% up) to 95% (2% down, 5% up) across the same 25 combinations. Fast down
+  and slow up, as the device is described, protects against overstimulation at
+  the cost of holding the ECAP less steadily.
+- **Letting the current exceed the programmed setting changes little** in this
+  scenario, where the cord mostly moves closer.
+
+### How this compares with the published results
+
+In a published study of the Inceptiv, the ECAP's coefficient of variation
+during prescribed movements was 128% with the loop off and 61% with it on (40
+subjects), and 25 of 28 subjects rated overstimulation lower with the loop on. In this simulation the loop cuts the
+ECAP's standard deviation by 93% below perception and 85% above it. The
+simulated loop does better than the real one, as expected: every ECAP here is
+measurable, the only disturbance is posture, and the noise is simple.
+
+The simulator for this electrode configuration (`data/plant_inceptiv.npz`) was
+checked against full `nerve_3D.py` runs at six operating points: the number of
+fibers firing agrees within two of about 150, and the ECAP within 1.2%. Those
+points are well above threshold; the below-perception scenario runs closer to
+threshold, where a sample of 300 fibers is coarse.
+
+Sources: [Closed-loop SCS and sensing: now and in the future](https://academic.oup.com/painmedicine/article/27/Supplement_1/S35/8704427)
+(Pain Medicine 2026); [Early outcomes with a flexible ECAP based closed loop](https://academic.oup.com/painmedicine/article/26/11/773/8133952)
+(Pain Medicine 2025); [Vallejo et al.](https://www.dovepress.com/a-new-direction-for-closed-loop-spinal-cord-stimulation-combining-cont-peer-reviewed-fulltext-article-JPR)
+(J Pain Res 2021); [Pilitsis et al.](https://www.frontiersin.org/articles/10.3389/fnins.2021.673998/full)
+(Front Neurosci 2021).
+
 ## Reproduce
 
 ```bash
@@ -136,6 +240,9 @@ python -m control.simulate --model fem     # the same on the finite-element simu
 python -m control.plant                    # rebuild the simulator: about 10 minutes, needs NEURON
 python -m control.plant_fem                # rebuild the finite-element simulator: about 5 minutes
 python -m control.plant_fem --reference    # full-model runs it is checked against: about 10 minutes
+python -m control.inceptiv                 # the Inceptiv-style experiment: about 2 minutes
+python -m control.inceptiv --build         # its simulator (guarded cathode, bipolar recording): about 5 minutes
+python -m control.inceptiv --reference     # full-model runs that simulator is checked against: about 10 minutes
 pytest tests/test_control.py
 ```
 
@@ -149,6 +256,14 @@ PyTorch.
   are invented.
 - **Not the Evoke's algorithm.** These are textbook integral controllers, not a
   reproduction of any device's control law.
+- **Not the Inceptiv's algorithm either.** Its structure and programming
+  ratios are from publications; its thresholds' exact placement and its step
+  sizes are assumptions, and its biphasic pulse, multiple programs and artifact
+  handling are not modelled.
+- **Two definitions of perception.** The earlier experiments take perception
+  as the current that recruits 10% of fibers, after the published model; the
+  Inceptiv experiment takes it as the ECAP threshold, after Medtronic's
+  publications. In this model the first is 1.44 times the second.
 - **The simulators inherit the model's limits:** one fiber model, monophasic
   pulses, and either an analytic field in a homogeneous medium or a schematic
   finite-element anatomy. Each was checked against the full model at five or

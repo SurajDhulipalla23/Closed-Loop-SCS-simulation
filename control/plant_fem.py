@@ -30,14 +30,14 @@ DELAY_GRID = np.array([1.5, 2.75, 4.0, 5.25])
 PW_MS = 0.1
 
 
-def surrogate_thresholds(field, d_um, offset, site):
+def surrogate_thresholds(field, d_um, offset, site, contacts=None):
     """Thresholds [mA] of each fiber at each solved posture."""
     from fem import population, surrogate
     from surrogate import fields as windows, train
     ensemble = train.load_ensemble(surrogate.MODEL_PATH)
     columns = []
     for dcsf in field.dcsf:
-        shape, scale = windows.normalize(windows.drive(population.stimulus(field, d_um, offset, site, dcsf)))
+        shape, scale = windows.normalize(windows.drive(population.stimulus(field, d_um, offset, site, dcsf, contacts)))
         log_thr, _ = ensemble.predict(dict(shape=shape, scale=scale,
                                            log_pw=np.full(len(d_um), np.log10(PW_MS))))
         columns.append(10 ** log_thr)
@@ -59,12 +59,12 @@ def _delay_task(task):
     return table
 
 
-def firing_delays(field, d_um, offset, site, thresholds, workers):
+def firing_delays(field, d_um, offset, site, thresholds, workers, contacts=None):
     """Delay table (fibers, drive grid, delay postures) [ms]."""
     from fem import population
     from surrogate import simulate
-    phi = np.stack([population.stimulus(field, d_um, offset, site, dcsf) for dcsf in DELAY_GRID], axis=1)
-    reference_phi = population.stimulus(field, d_um, offset, site, TEMPLATE_DCSF)
+    phi = np.stack([population.stimulus(field, d_um, offset, site, dcsf, contacts) for dcsf in DELAY_GRID], axis=1)
+    reference_phi = population.stimulus(field, d_um, offset, site, TEMPLATE_DCSF, contacts)
     at = lambda dcsf: int(np.argmin(np.abs(field.dcsf - dcsf)))
     tasks = [(d_um[i], offset[i], phi[i], thresholds[i, [at(d) for d in DELAY_GRID]],
               reference_phi[i], TEMPLATE_DRIVE * thresholds[i, at(TEMPLATE_DCSF)]) for i in range(len(d_um))]
@@ -72,14 +72,14 @@ def firing_delays(field, d_um, offset, site, thresholds, workers):
         return np.stack(pool.map(_delay_task, tasks, chunksize=4))
 
 
-def site_waveforms(field, site, d_um, drive_ma):
+def site_waveforms(field, site, d_um, drive_ma, contacts=None, recording=None):
     """Contribution of each fiber of one site to the recording [mV] in every
     solved posture, after one suprathreshold pulse. Returns (t, waveforms)."""
     import nerve_3D as model
     from neuron import h
 
     fibers = [model.Fiber(i, d) for i, d in enumerate(d_um)]
-    stim = [-amp * model.fem_potential(site, TEMPLATE_DCSF, f.z) for f, amp in zip(fibers, drive_ma)]
+    stim = [-amp * model.fem_potential(site, TEMPLATE_DCSF, f.z, contacts) for f, amp in zip(fibers, drive_ma)]
     t_vec = h.Vector().record(h._ref_t, model.REC_DT)
     h.dt = model.DT
     h.finitialize(model.V_REST)
@@ -100,29 +100,32 @@ def site_waveforms(field, site, d_um, drive_ma):
     for i, fiber in enumerate(fibers):
         currents = fiber.node_currents()[:, keep]
         for j, dcsf in enumerate(field.dcsf):
-            waves[i, j] = model.fem_recording(site, dcsf)(fiber.z, currents)
+            waves[i, j] = model.fem_recording(site, dcsf, recording)(fiber.z, currents)
     return t[keep], waves
 
 
-def build(out=DATA_PATH, workers=8):
+def build(out=DATA_PATH, workers=8, contacts=None, recording=None):
+    """`contacts` and `recording` give the stimulating and recording
+    configurations as (offset along the lead [mm], weight) pairs; the defaults
+    are one cathode with a distant return and a tripolar recording."""
     import nerve_3D as model
     from fem import fields, population
 
     model.load_mechanisms()
     field = fields.load()
     d_um, offset, site = population.fibers(field.n_sites)
-    thresholds = surrogate_thresholds(field, d_um, offset, site)
+    thresholds = surrogate_thresholds(field, d_um, offset, site, contacts)
     print(f"thresholds at {BASELINE_DCSF} mm: {np.quantile(thresholds[:, np.argmin(np.abs(field.dcsf - 3.25))], [0, 0.1, 0.5, 1]).round(1)} mA "
           "(lowest, 10%, median, highest)", flush=True)
 
-    delays = firing_delays(field, d_um, offset, site, thresholds, workers)
+    delays = firing_delays(field, d_um, offset, site, thresholds, workers, contacts)
     print(f"firing delays measured: {delays.min():+.3f} to {delays.max():+.3f} ms", flush=True)
 
     reference = int(np.argmin(np.abs(field.dcsf - TEMPLATE_DCSF)))
     templates = np.empty((len(d_um), len(field.dcsf), 0))
     for s in range(field.n_sites):
         rows = np.flatnonzero(site == s)
-        t, waves = site_waveforms(field, s, d_um[rows], TEMPLATE_DRIVE * thresholds[rows, reference])
+        t, waves = site_waveforms(field, s, d_um[rows], TEMPLATE_DRIVE * thresholds[rows, reference], contacts, recording)
         if templates.shape[2] == 0:
             templates = np.empty((len(d_um), len(field.dcsf), len(t)))
         templates[rows] = waves
@@ -146,13 +149,13 @@ def build(out=DATA_PATH, workers=8):
 def _reference_task(task):
     """One site of one full nerve_3D pulse. Runs in a worker process."""
     import nerve_3D as model
-    site, d_um, dcsf, current_ma = task
-    t, ecap, fired = model.simulate_site(d_um, lambda z: model.fem_potential(site, dcsf, z),
-                                         model.fem_recording(site, dcsf), -current_ma)
+    site, d_um, dcsf, current_ma, contacts, recording = task
+    t, ecap, fired = model.simulate_site(d_um, lambda z: model.fem_potential(site, dcsf, z, contacts),
+                                         model.fem_recording(site, dcsf, recording), -current_ma)
     return t, ecap, int(fired)
 
 
-def full_model_reference(out=REFERENCE_PATH, workers=8):
+def full_model_reference(out=REFERENCE_PATH, workers=8, plant_path=DATA_PATH, contacts=None, recording=None):
     """Run the full model (every fiber in NEURON, no surrogate, no stored
     waveforms) at a few operating points chosen from the plant's thresholds."""
     import json
@@ -162,7 +165,7 @@ def full_model_reference(out=REFERENCE_PATH, workers=8):
     from fem import fields, population
     from surrogate import simulate
 
-    field, plant = fields.load(), EcapPlant(DATA_PATH)
+    field, plant = fields.load(), EcapPlant(plant_path)
     d_um, _, site = population.fibers(field.n_sites)
     rows = []
     with mp.get_context("spawn").Pool(workers, initializer=simulate._init_worker) as pool:
@@ -170,7 +173,8 @@ def full_model_reference(out=REFERENCE_PATH, workers=8):
             perception = float(np.quantile(plant.thresholds(dcsf), 0.10, method="higher"))
             for drive in REFERENCE_DRIVES:
                 current = round(drive * perception, 1)
-                parts = pool.map(_reference_task, [(s, d_um[site == s], dcsf, current) for s in range(field.n_sites)])
+                parts = pool.map(_reference_task, [(s, d_um[site == s], dcsf, current, contacts, recording)
+                                                         for s in range(field.n_sites)])
                 t = parts[0][0]
                 ecap_uv = sum(part[1] for part in parts) * (model.N_FIBERS_REAL / len(d_um)) * 1e3
                 rows.append(dict(posture=posture, distance_mm=dcsf, current_ma=current,

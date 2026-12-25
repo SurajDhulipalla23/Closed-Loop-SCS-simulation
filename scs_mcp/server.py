@@ -16,6 +16,10 @@ from scs_mcp import tools
 INSTRUCTIONS = f"""\
 Tools for a computational model of ECAP-controlled spinal cord stimulation.
 
+The model is a finite-element model of the spinal canal with an epidural lead.
+Posture is given as the dorsal CSF thickness in mm: less fluid between the
+lead and the cord means a closer cord.
+
 Start with model_info to learn the supported ranges and how far to trust the
 model. Use sweep for growth curves, propose_settings to find the current for a
 target ECAP or recruitment, run_closed_loop to test a controller through
@@ -52,106 +56,133 @@ def model_info() -> dict[str, Any]:
 
 @server.tool(title="Simulate one pulse", annotations=READ_ONLY)
 @reports_input_errors
-def simulate_ecap(current_ma: float, distance_mm: float = tools.BASELINE_MM,
+def simulate_ecap(current_ma: float, csf_thickness_mm: float = 3.2,
                   include_waveform: bool = False) -> dict[str, Any]:
     """Simulate one stimulus pulse and return the ECAP amplitude (N1-P2, in
     microvolts) and the percentage of fibers recruited.
 
     Args:
-        current_ma: Stimulus current, 0 to 20 mA (0.1 ms cathodic pulse).
-        distance_mm: Lead-to-cord distance, 2.5 to 5.5 mm. 5.0 is the baseline
-            posture; smaller means the cord is closer (for example lying down).
+        current_ma: Stimulus current, 0 to 60 mA (0.1 ms cathodic pulse).
+        csf_thickness_mm: Dorsal CSF thickness, 1.5 to 5.25 mm. 3.2 is the
+            baseline posture; smaller means the cord is closer to the lead
+            (2.0 for lying on the back).
         include_waveform: Also return the recorded potential over time.
     """
-    return tools.simulate_ecap(current_ma, distance_mm, include_waveform)
+    return tools.simulate_ecap(current_ma, csf_thickness_mm, include_waveform)
 
 
-@server.tool(title="Sweep current and distance", annotations=READ_ONLY)
+@server.tool(title="Sweep current and posture", annotations=READ_ONLY)
 @reports_input_errors
-def sweep(distances_mm: list[float], current_start_ma: float = 0.0, current_stop_ma: float = 10.0,
-          current_step_ma: float = 0.25) -> dict[str, Any]:
-    """Run a current sweep at each lead-to-cord distance and return the ECAP
-    growth curves, with each curve's ECAP threshold and growth rate.
+def sweep(csf_thicknesses_mm: list[float], current_start_ma: float = 0.0, current_stop_ma: float = 25.0,
+          current_step_ma: float = 0.5) -> dict[str, Any]:
+    """Run a current sweep at each dorsal CSF thickness and return the ECAP
+    growth curves, with each curve's ECAP threshold, growth rate and
+    perception current.
 
     Args:
-        distances_mm: One or more distances, each 2.5 to 5.5 mm.
+        csf_thicknesses_mm: One or more thicknesses, each 1.5 to 5.25 mm.
         current_start_ma: First current of the sweep.
-        current_stop_ma: Last current of the sweep, at most 20 mA.
+        current_stop_ma: Last current of the sweep, at most 60 mA.
         current_step_ma: Step between currents. At most 2000 points in total.
     """
-    return tools.sweep(distances_mm, current_start_ma, current_stop_ma, current_step_ma)
+    return tools.sweep(csf_thicknesses_mm, current_start_ma, current_stop_ma, current_step_ma)
 
 
 @server.tool(title="Propose stimulation settings", annotations=READ_ONLY)
 @reports_input_errors
-def propose_settings(target: float, target_type: str = "ecap_uv", distances_mm: list[float] = [tools.BASELINE_MM],
-                     max_current_ma: float = 15.0, distance_tolerance_mm: float = 0.5) -> dict[str, Any]:
+def propose_settings(target: float, target_type: str = "ecap_uv", csf_thicknesses_mm: list[float] = [3.2],
+                     max_current_ma: float = 40.0, csf_tolerance_mm: float = 0.5) -> dict[str, Any]:
     """Find the smallest stimulus current that produces a target response at
-    each lead-to-cord distance, and report what that fixed current would do if
+    each dorsal CSF thickness, and report what that fixed current would do if
     the cord moved closer or farther.
 
     Args:
         target: The response wanted: an ECAP amplitude in microvolts, or a
             percentage of fibers recruited.
         target_type: "ecap_uv" or "recruited_pct".
-        distances_mm: Distances to propose a current for, each 2.5 to 5.5 mm.
-        max_current_ma: Upper limit on the proposed current, at most 20 mA.
-        distance_tolerance_mm: How far the cord might move, for the robustness
-            check; 0 to 1.5 mm.
+        csf_thicknesses_mm: Postures to propose a current for, each 1.5 to
+            5.25 mm.
+        max_current_ma: Upper limit on the proposed current, at most 60 mA.
+        csf_tolerance_mm: How much the CSF thickness might change, for the
+            robustness check; 0 to 1.5 mm.
     """
-    return tools.propose_settings(target, target_type, distances_mm, max_current_ma, distance_tolerance_mm)
+    return tools.propose_settings(target, target_type, csf_thicknesses_mm, max_current_ma, csf_tolerance_mm)
 
 
 @server.tool(title="Run a closed-loop trial", annotations=READ_ONLY)
 @reports_input_errors
 def run_closed_loop(controller: str = "proportional_step", target_ecap_uv: float | None = None,
-                    gain: float = 0.5, programmed_ma: float = 5.5, noise_uv: float = 5.0,
-                    duration_s: float = 60.0, distance_profile: list[list[float]] | None = None,
-                    seed: int = 0) -> dict[str, Any]:
-    """Stimulate at 50 pulses per second while the lead-to-cord distance
-    changes, and score how well the ECAP is held at its target. Returns
-    summary metrics and a downsampled trace.
+                    gain: float | None = None, programmed_ma: float | None = None, noise_uv: float = 5.0,
+                    duration_s: float = 60.0, csf_profile: list[list[float]] | None = None, seed: int = 0,
+                    upper_ecap_uv: float | None = None, lower_ecap_uv: float | None = None,
+                    decrease_pct: float = 5.0, increase_pct: float = 1.0,
+                    may_exceed_programmed: bool = False) -> dict[str, Any]:
+    """Stimulate at 50 pulses per second while the posture changes, and score
+    how well the ECAP is controlled. Returns summary metrics and a
+    downsampled trace.
 
     Args:
-        controller: "proportional_step" (changes the current by a percentage
-            of the error), "fixed_step" (changes it by a fixed amount per unit
-            error) or "fixed_current" (no feedback).
-        target_ecap_uv: ECAP to hold. Default: the ECAP that programmed_ma
-            produces at the starting distance.
-        gain: Loop gain at the starting posture, above 0 and at most 2.
+        controller: "proportional_step" (holds a target; changes the current
+            by a percentage of the error), "fixed_step" (holds a target;
+            changes it by a fixed amount per unit error), "ecap_thresholds"
+            (Inceptiv-style: lowers the current while the ECAP is above an
+            upper threshold, raises it while below a lower one, otherwise
+            holds) or "fixed_current" (no feedback).
+        target_ecap_uv: ECAP to hold and to score against. Default: the ECAP
+            that programmed_ma produces in the starting posture.
+        gain: Loop gain at the starting posture for the two target-holding
+            controllers, above 0 and at most 2. Default 0.5 for
+            proportional_step and 0.15 for fixed_step.
         programmed_ma: Starting current, and the current of "fixed_current".
+            Default: 1.2 times the perception current at baseline.
         noise_uv: Standard deviation of the ECAP measurement noise.
         duration_s: Length of the trial, 1 to 120 s.
-        distance_profile: Optional [[time_s, distance_mm], ...] breakpoints,
+        csf_profile: Optional [[time_s, csf_thickness_mm], ...] breakpoints,
             linearly interpolated. Default: a built-in 60 s scenario in which
             the patient lies down, gets up, coughs and walks.
         seed: Seed of the measurement noise.
+        upper_ecap_uv: ecap_thresholds only. Default 110% of the target.
+            Required when programmed_ma produces no ECAP at rest.
+        lower_ecap_uv: ecap_thresholds only. Default 90% of the target.
+        decrease_pct: ecap_thresholds only: step down per pulse, as a
+            percentage of programmed_ma. An assumption; the device's value is
+            not published.
+        increase_pct: ecap_thresholds only: step up per pulse, likewise.
+        may_exceed_programmed: ecap_thresholds only: allow the current to rise
+            above programmed_ma when the ECAP is below the lower threshold.
+            False returns it to programmed_ma and no higher.
     """
     return tools.run_closed_loop(controller, target_ecap_uv, gain, programmed_ma, noise_uv, duration_s,
-                                 distance_profile, seed)
+                                 csf_profile, seed, upper_ecap_uv, lower_ecap_uv, decrease_pct, increase_pct,
+                                 may_exceed_programmed)
 
 
 @server.tool(title="Single-fiber thresholds", annotations=READ_ONLY)
 @reports_input_errors
-def fiber_thresholds(diameters_um: list[float] = [9.0], distances_mm: list[float] = [4.0],
+def fiber_thresholds(diameters_um: list[float] = [9.0], csf_thicknesses_mm: list[float] = [3.2],
                      pulse_widths_ms: list[float] = [0.1], configuration: str = "monopolar",
-                     contact_spacing_mm: float = 7.0, anodic: bool = False) -> dict[str, Any]:
+                     depth_mm: float = 0.2, lateral_mm: float = 0.2, anodic: bool = False) -> dict[str, Any]:
     """Predict the activation threshold of single fibers with the neural
-    surrogate, for every combination of diameter, distance and pulse width.
-    Use this to explore pulse width and electrode configuration, which the
-    ECAP tools hold fixed.
+    surrogate, for every combination of diameter, dorsal CSF thickness and
+    pulse width. Use this to explore pulse width and electrode configuration,
+    which the ECAP tools hold fixed.
 
     Args:
         diameters_um: Fiber diameters (trained range 6 to 12 um).
-        distances_mm: Electrode-to-fiber distances (trained range 1 to 6 mm).
+        csf_thicknesses_mm: Dorsal CSF thicknesses, each 1.5 to 5.25 mm.
         pulse_widths_ms: Pulse widths (trained range 0.05 to 0.5 ms).
-        configuration: "monopolar", "bipolar", or "tripolar" (guarded cathode;
-            not in the training data).
-        contact_spacing_mm: Spacing between contacts, for bipolar and tripolar.
+        configuration: "monopolar", "bipolar" (anode on the next contact,
+            7 mm away), "bipolar_wide" (anode two contacts away) or
+            "guarded_cathode" (half the return on each neighbour; not in the
+            training data).
+        depth_mm: Depth of the fiber below the dorsal surface of the cord;
+            the nearest modelled site between 0.2 and 1.8 mm is used.
+        lateral_mm: Distance of the fiber from the midline; the nearest
+            modelled site between 0.2 and 1.0 mm is used.
         anodic: Monopolar only: stimulate with an anode instead of a cathode.
     """
-    return tools.fiber_thresholds(diameters_um, distances_mm, pulse_widths_ms, configuration,
-                                  contact_spacing_mm, anodic)
+    return tools.fiber_thresholds(diameters_um, csf_thicknesses_mm, pulse_widths_ms, configuration,
+                                  depth_mm, lateral_mm, anodic)
 
 
 def main():

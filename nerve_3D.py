@@ -101,16 +101,20 @@ def analytic_potential(dist_mm, z_nodes_mm):
     return 1.0 / (4 * np.pi * SIGMA_E * r)
 
 
-def fem_potential(site, dcsf_mm, z_nodes_mm):
+def fem_potential(site, dcsf_mm, z_nodes_mm, contacts=None):
     """Potential [mV per mA] along one fiber site of the finite-element model,
-    for a single contact at Z_STIM with a distant return."""
+    for a single contact at Z_STIM with a distant return. `contacts` gives
+    another configuration as (offset along the lead [mm], fraction of the
+    current) pairs."""
     from fem import fields
-    return fields.load().potential(z_nodes_mm - Z_STIM, site, dcsf_mm)
+    options = {} if contacts is None else dict(contacts=contacts)
+    return fields.load().potential(z_nodes_mm - Z_STIM, site, dcsf_mm, **options)
 
 
-def fem_recording(site, dcsf_mm):
+def fem_recording(site, dcsf_mm, contacts=None):
     """Tripolar recording through the finite-element model: the contact at
     Z_REC against the mean of its two neighbours on the lead (7 mm away).
+    `contacts` gives another configuration as (offset [mm], weight) pairs.
 
     By reciprocity, the potential a node's membrane current produces at a
     contact equals that current times the potential the contact would produce
@@ -118,9 +122,10 @@ def fem_recording(site, dcsf_mm):
     (node positions [mm], nodal currents [mA]) giving the recording [mV]."""
     from fem import fields
     field = fields.load()
+    options = {} if contacts is None else dict(contacts=contacts)
 
     def record(z_mm, currents_ma):
-        sensitivity = field.recording(z_mm - Z_REC, site, dcsf_mm)
+        sensitivity = field.recording(z_mm - Z_REC, site, dcsf_mm, **options)
         return (currents_ma * sensitivity[:, None]).sum(axis=0)
     return record
 
