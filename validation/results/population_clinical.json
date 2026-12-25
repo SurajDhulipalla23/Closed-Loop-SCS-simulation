@@ -554,6 +554,164 @@
         281.98071340753467,
         338.378817040306
       ]
+    },
+    "histology, Zander et al. 2020": {
+      "postures": {
+        "2": {
+          "distance_mm": 2.0,
+          "ecap_threshold_ma": 4.419999999999999,
+          "growth_rate_uv_per_ma": 4.892149434313881,
+          "sweep_top_ma": 13.5,
+          "ecap_at_top_uv": 46.61380632302174,
+          "recruited_at_top_pct": 19.641048319947693
+        },
+        "3.2": {
+          "distance_mm": 3.2,
+          "ecap_threshold_ma": 7.689999999999999,
+          "growth_rate_uv_per_ma": 1.797783482296773,
+          "sweep_top_ma": 25.28,
+          "ecap_at_top_uv": 34.21348014909554,
+          "recruited_at_top_pct": 21.607645386358428
+        },
+        "4.4": {
+          "distance_mm": 4.4,
+          "ecap_threshold_ma": 12.369999999999997,
+          "growth_rate_uv_per_ma": 0.801484911494107,
+          "sweep_top_ma": 42.64,
+          "ecap_at_top_uv": 25.624867878653923,
+          "recruited_at_top_pct": 22.82021401537518
+        }
+      },
+      "pairs": {
+        "3.2 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 42.52275682704811,
+          "growth_rate_higher_pct": 172.12116934481315,
+          "published_ecap_threshold_lower_pct": 50.0,
+          "published_growth_rate_higher_pct": 92.5,
+          "scaling_only_growth_rate_higher_pct": 73.98190045248869
+        },
+        "4.4 to 3.2 mm": {
+          "ecap_threshold_lower_pct": 37.83346806790623,
+          "growth_rate_higher_pct": 124.30659099313455,
+          "published_ecap_threshold_lower_pct": 43.85176866928692,
+          "published_growth_rate_higher_pct": 72.41379310344827,
+          "scaling_only_growth_rate_higher_pct": 60.85825747724321
+        },
+        "4.4 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 64.26839126919968,
+          "growth_rate_higher_pct": 510.38571832800505,
+          "published_ecap_threshold_lower_pct": 71.92588433464347,
+          "published_growth_rate_higher_pct": 231.8965517241379,
+          "scaling_only_growth_rate_higher_pct": 179.86425339366522
+        }
+      },
+      "recruitment_at_equal_ecap": [
+        {
+          "ecap_uv": 6.2140302751529255,
+          "far_recruited_pct": 2.3824304269047745,
+          "near_recruited_pct": 0.9300932533492078,
+          "far_current_ma": 20.579809570312502,
+          "near_current_ma": 5.206699837598181,
+          "far_over_near": 2.5614962997804693,
+          "published_far_over_near": 1.762962962962963
+        },
+        {
+          "ecap_uv": 32.12881505506727,
+          "far_recruited_pct": 28.57568959818751,
+          "near_recruited_pct": 13.678028630829997,
+          "far_current_ma": 48.11567916870118,
+          "near_current_ma": 10.964144707066215,
+          "far_over_near": 2.089167260096129,
+          "published_far_over_near": 1.9406952965235174
+        }
+      ],
+      "ecap_threshold_interval90_pct": [
+        62.09008681659508,
+        70.9774072731666
+      ],
+      "growth_rate_interval90_pct": [
+        423.67973870459724,
+        654.2560375369275
+      ]
+    },
+    "histology, Lee et al. 2011": {
+      "postures": {
+        "2": {
+          "distance_mm": 2.0,
+          "ecap_threshold_ma": 5.249999999999999,
+          "growth_rate_uv_per_ma": 5.816744785863159,
+          "sweep_top_ma": 14.16,
+          "ecap_at_top_uv": 53.23335423986488,
+          "recruited_at_top_pct": 19.10289427206605
+        },
+        "3.2": {
+          "distance_mm": 3.2,
+          "ecap_threshold_ma": 9.639999999999999,
+          "growth_rate_uv_per_ma": 2.1451033624859317,
+          "sweep_top_ma": 25.88,
+          "ecap_at_top_uv": 36.66414212501206,
+          "recruited_at_top_pct": 20.47481929197417
+        },
+        "4.4": {
+          "distance_mm": 4.4,
+          "ecap_threshold_ma": 16.189999999999998,
+          "growth_rate_uv_per_ma": 0.9502891587463185,
+          "sweep_top_ma": 45.04,
+          "ecap_at_top_uv": 29.816689354798033,
+          "recruited_at_top_pct": 23.066332728517967
+        }
+      },
+      "pairs": {
+        "3.2 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 45.539419087136935,
+          "growth_rate_higher_pct": 171.1638463482809,
+          "published_ecap_threshold_lower_pct": 50.0,
+          "published_growth_rate_higher_pct": 92.5,
+          "scaling_only_growth_rate_higher_pct": 83.61904761904763
+        },
+        "4.4 to 3.2 mm": {
+          "ecap_threshold_lower_pct": 40.457072266831375,
+          "growth_rate_higher_pct": 125.7316462828943,
+          "published_ecap_threshold_lower_pct": 43.85176866928692,
+          "published_growth_rate_higher_pct": 72.41379310344827,
+          "scaling_only_growth_rate_higher_pct": 67.94605809128629
+        },
+        "4.4 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 67.57257566399012,
+          "growth_rate_higher_pct": 512.1026144859925,
+          "published_ecap_threshold_lower_pct": 71.92588433464347,
+          "published_growth_rate_higher_pct": 231.8965517241379,
+          "scaling_only_growth_rate_higher_pct": 208.3809523809524
+        }
+      },
+      "recruitment_at_equal_ecap": [
+        {
+          "ecap_uv": 5.713896638766674,
+          "far_recruited_pct": 2.3893458167222295,
+          "near_recruited_pct": 0.8207429251863457,
+          "far_current_ma": 22.44875755310059,
+          "near_current_ma": 5.576350212439513,
+          "far_over_near": 2.9111987973332085,
+          "published_far_over_near": 1.762962962962963
+        },
+        {
+          "ecap_uv": 33.35538165453031,
+          "far_recruited_pct": 28.474206964394455,
+          "near_recruited_pct": 12.356908114831798,
+          "far_current_ma": 49.44892501831055,
+          "near_current_ma": 10.950224452984628,
+          "far_over_near": 2.30431485771245,
+          "published_far_over_near": 1.9406952965235174
+        }
+      ],
+      "ecap_threshold_interval90_pct": [
+        63.79324173524899,
+        72.02767616543213
+      ],
+      "growth_rate_interval90_pct": [
+        438.411098690134,
+        801.3618747368423
+      ]
     }
   }
 }

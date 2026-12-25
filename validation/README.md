@@ -19,9 +19,16 @@ The model was compared in stages, each changing one thing:
 4. **[The MRG fiber](../mrg/README.md)** takes that to 272%, against 232% in
    the published model and 179% in patients.
 5. **[Calibrated to the patients](#calibration-to-the-patients)** with the
-   surrogate, both fiber models fit the posture data. Only the MRG fiber
-   predicts the pulse-width response it was not fitted to: a chronaxie of
-   363 µs against 258 µs in patients, where the Sweeney fiber gives 23 µs.
+   surrogate and the patients' biphasic pulse, both fiber models fit the
+   posture data, and both say the cord moves about 2 mm. Neither predicts
+   the pulse-width response it was not fitted to: the MRG fiber's chronaxie
+   is 552 µs and the Sweeney fiber's 23 µs, against 258 µs in patients.
+6. **[Histology](#the-fiber-count-and-what-histology-adds)** bounds the
+   fiber count, which the recordings cannot, and with it the posture data
+   favour the MRG fiber 13 to 1.
+7. **[Without fitting](#the-growth-rate-rise-without-fitting)**, the
+   growth-rate rise stays above the published model's. The pulse shape and
+   the measured diameter mix were tested and neither explains it.
 
 ![Rise in growth rate against drop in threshold for both versions of this model, the published model and patients](results/posture_comparison.png)
 
@@ -301,13 +308,13 @@ thicknesses borrowed from the published model, equal numbers of fibers at
 every diameter, 30,000 fibers, a 100 µs pulse. None of those is known for the
 patients. The calibration asks instead which values are consistent with what
 was measured, using the clinical electrodes (guarded cathode, bipolar
-recording) and the wide fiber population.
+recording), the patients' biphasic pulse and the wide fiber population.
 
 | Unknown | Range allowed |
 |---|---|
 | CSF thickness, seated | 1.5 to 5.0 mm |
 | CSF thickness, lying down | 1.5 to 5.0 mm, thinner than seated |
-| Fibers of 6 to 15.9 µm in the dorsal half of the cord | 3,000 to 300,000 |
+| Fibers of 6 to 15.9 µm in the dorsal half of the cord | 3,000 to 1,000,000 |
 | How fast fiber numbers fall with diameter | from equal numbers to a 63% drop per µm |
 | Pulse width of the recordings | 100 to 200 µs, the range the study used |
 
@@ -317,66 +324,137 @@ change in each on lying down. Two are held back to test the result: the
 chronaxie and rheobase of the ECAP threshold, from the patients' pulse-width
 sweeps.
 
-**Every combination on a grid is scored: 1.1 million of them, for each
-fiber model.** That needs 1.6 million fiber thresholds (1,410 fibers and
-90,240 finer ones, described below, at 16 CSF thicknesses and six pulse
-widths). In NEURON that is 18 days of processor time for the Sweeney fiber
-and 64 days for MRG. The surrogate does it in 11 to 16 minutes, and nothing
-else in the loop runs NEURON: a change of diameter distribution is a
-reweighting, and the ECAP is assembled from stored single-fiber waveforms.
+**Every combination on a grid is scored: 1.4 million of them, for each
+fiber model.** That needs 1.6 million fiber thresholds (1,410 fibers and 90,240
+finer ones, described below, at 16 CSF thicknesses and six pulse widths). In
+NEURON that is 18 days of processor time for the Sweeney fiber and 64 days
+for MRG. The surrogate does it in 11 to 16 minutes, and nothing else in the
+loop runs NEURON: a change of diameter distribution is a reweighting, and
+the ECAP is assembled from stored single-fiber waveforms.
+
+### The pulse
+
+The patients' pulse has two phases: cathodic, a 30 µs gap, then anodic. The
+surrogates were trained on the cathodic phase alone, so the effect of the
+second phase was measured with the full fiber models
+(`python -m validation.pulse_shape`) and applied as a factor on every
+threshold, by fiber diameter and pulse width.
+
+| | Sweeney fiber | MRG fiber |
+|---|---|---|
+| Threshold with the second phase, at 90 µs | unchanged (within 0.3%) | 18% higher (15% to 24% from 15 to 7 µm) |
+| The same at 300 µs | unchanged | 6% higher |
+| Single-fiber chronaxie, cathodic phase alone | 26 µs | 456 µs |
+| Single-fiber chronaxie, both phases | 26 µs | 759 µs |
+| Change in that factor between 2.0 and 4.4 mm of CSF | | 1% (0.5% to 1.3%) |
+
+- **The second phase undoes part of a short pulse's work on the MRG fiber,**
+  and less of a long pulse's. That lengthens its chronaxie by two thirds.
+- **It does nothing to the Sweeney fiber,** whose membrane has settled long
+  before the second phase starts.
+- **It does not change the posture effect:** the factor is the same within
+  about 1% at the thinnest and thickest CSF.
+
+### Fit and predictions
 
 ![Model over patients for the four fitted numbers and the two predicted ones, for both fiber models](results/calibration.png)
 
 | | Patients | Sweeney fiber | MRG fiber |
 |---|---|---|---|
 | **Fitted** | | | |
-| ECAP threshold, seated | 4.5 mA | 4.6 mA (3.4 to 6.8) | 3.3 mA (2.4 to 4.5) |
-| Growth rate, seated | 18.4 µV/mA | 14.6 µV/mA (6.1 to 32.0) | 9.2 µV/mA (6.2 to 13.7) |
-| Threshold change on lying down | 65.7% lower | 59.3% lower (55.0 to 64.0) | 63.8% lower (58.0 to 67.7) |
-| Growth-rate change on lying down | 178.5% higher | 184% higher (166 to 203) | 180% higher (162 to 200) |
+| ECAP threshold, seated | 4.5 mA | 4.5 mA (3.4 to 6.6) | 3.5 mA (2.6 to 4.8) |
+| Growth rate, seated | 18.4 µV/mA | 8.6 µV/mA (5.6 to 15.9) | 9.1 µV/mA (6.1 to 12.9) |
+| Threshold change on lying down | 65.7% lower | 60.1% lower (54.1 to 65.0) | 64.2% lower (58.1 to 68.8) |
+| Growth-rate change on lying down | 178.5% higher | 183% higher (165 to 202) | 180% higher (162 to 199) |
 | **Predicted, not fitted** | | | |
-| Chronaxie | 258 µs (32 to 1295) | 23 µs (21 to 24) | 363 µs (338 to 388) |
-| Rheobase | 1.6 mA (0.1 to 8.1) | 4.0 mA (3.0 to 6.0) | 1.0 mA (0.7 to 1.3) |
+| Chronaxie | 258 µs (32 to 1295) | 23 µs (22 to 24) | 552 µs (512 to 599) |
+| Rheobase | 1.6 mA (0.1 to 8.1) | 4.0 mA (3.0 to 5.8) | 0.8 mA (0.6 to 1.0) |
 
 Model values are posterior medians with 90% intervals; patient ranges are
 across all the patients of the study.
 
-- **The posture data cannot tell the fiber models apart.** Both fit all four
-  numbers to within about one standard error (best fits: 1.1 for Sweeney,
-  1.3 for MRG, at worst), and the evidence for the two differs by a factor
-  of 1.2.
-- **The pulse-width data can.** The MRG fiber's chronaxie and rheobase are
-  1.3 and 1.5 standard errors from the patients' medians. The Sweeney
-  fiber's are 9 and 3. Neither was fitted. The published model's own
-  chronaxie is 669 µs, further from the patients than this one.
-- **The MRG fit is not free of strain.** Its fibers are excitable enough
-  that matching the seated threshold takes the thickest CSF the solved
-  fields allow, and its seated threshold and growth rate both sit low (3.3
-  against 4.5 mA, 9.2 against 18.4 µV/mA).
+- **The posture data alone barely tell the fiber models apart.** Both fit
+  all four numbers (best fits: 1.8 standard errors at worst for Sweeney, 1.2
+  for MRG), and the evidence favours MRG by a factor of 2.
+- **Neither predicts the pulse-width response, and MRG is much closer.** Its
+  chronaxie is twice the patients' median and inside their range; the
+  Sweeney fiber's is eleven times too short and outside it. In standard
+  errors of the patients' median: 2.9 and 2.2 for MRG (chronaxie, rheobase),
+  9.2 and 2.9 for Sweeney.
+- **The MRG result reproduces the published model's.** That model, also
+  MRG-based with a biphasic pulse, reports 669 µs and 0.6 mA. Neither was a
+  target here.
+- **The pulse shape decides this test.** With the cathodic phase alone the
+  MRG prediction was 363 µs, which looked like agreement (1.3 standard
+  errors). It was the wrong pulse.
+- **Both fits sit low on the seated growth rate,** about half the patients'
+  median.
+
+### The fiber count, and what histology adds
+
+![Best fit at each fiber count and diameter mix, with the range histology allows](results/calibration_population.png)
+
+The recordings do not bound the fiber count: its 90% interval runs from
+22,000 to 790,000 with the MRG fiber. The figure shows why. Good fits lie
+along a ridge on which a steeper fall of fiber numbers with diameter is
+offset by a larger total. At discomfort only the largest, closest fibers
+are firing (about 2,000 of them), so the recordings fix how many of *those*
+there are, and say nothing about the small fibers that make up most of the
+count.
+
+Histology supplies what the recordings cannot. The one morphometric study of
+the human dorsal columns (Feirabend et al., *Brain* 2002) has been read two
+ways by modelling papers. Both are in
+[data/dorsal_column_histology.json](data/dorsal_column_histology.json); the
+primary paper is paywalled and was not read.
+
+| Reading | Fall in fiber number | Fibers of 6 to 15.9 µm in the modelled 15 mm² |
+|---|---|---|
+| Zander et al. 2020 (the published model's lineage) | 54% per µm | 249,000 |
+| Lee et al. 2011 | 60% per µm | 80,000 |
+
+Restricting the calibration to the range these span:
+
+| With the population from histology | Sweeney fiber | MRG fiber |
+|---|---|---|
+| Worst of the four fitted numbers, best fit | 2.1 standard errors | 1.6 |
+| Evidence relative to the other fiber | 1 | 13 |
+| Thinning on lying down | 1.7 mm (1.6 to 1.9) | 2.0 mm (1.7 to 2.4) |
+| Fibers of 6 to 15.9 µm | 248,000 (156,000 to 279,000) | 197,000 (87,000 to 279,000) |
+| Chronaxie, predicted | 24 µs | 563 µs (522 to 608) |
+| Rheobase, predicted | 4.2 mA | 0.8 mA (0.6 to 1.1) |
+
+- **The fiber count is bounded by anatomy, not by the recordings.** Inside
+  the histology range the recordings prefer the upper half.
+- **Histology is consistent with the fit.** The MRG model still fits all
+  four numbers, and the range lies on the ridge.
+- **With the population fixed, the posture data favour MRG 13 to 1.** The
+  Sweeney fiber needs fewer or more uniform fibers than the histology shows.
+- **Nothing else moves:** the thinning and the pulse-width predictions are
+  the same with or without it.
+
+### The unknowns
 
 ![Posterior of each unknown for both fiber models](results/calibration_parameters.png)
 
-| Unknown | Sweeney fiber | MRG fiber |
+| Unknown, without the histology | Sweeney fiber | MRG fiber |
 |---|---|---|
-| CSF thickness, seated | 3.7 mm (3.1 to 4.7) | 4.4 mm (3.5 to 5.0, the upper limit) |
-| CSF thickness, lying down | 2.0 mm (1.5 to 2.8) | 2.2 mm (1.6 to 2.7) |
-| Thinning on lying down | 1.7 mm (1.5 to 1.9) | 2.2 mm (1.8 to 2.5) |
-| Fibers of 6 to 15.9 µm | 119,000 (19,000 to 300,000) | 119,000 (17,000 to 300,000) |
-| Fall in fiber number per µm | 18% (0 to 45%) | 39% (10 to 63%) |
+| CSF thickness, seated | 3.5 mm (3.0 to 4.5) | 4.4 mm (3.5 to 5.0, the upper limit) |
+| CSF thickness, lying down | 1.8 mm (1.5 to 2.7) | 2.2 mm (1.6 to 2.7) |
+| Thinning on lying down | 1.7 mm (1.4 to 1.9) | 2.2 mm (1.8 to 2.5) |
+| Fibers of 6 to 15.9 µm | not bounded (19,000 to 890,000) | not bounded (22,000 to 790,000) |
+| Fall in fiber number per µm | 39% (10 to 59%) | 50% (18 to 63%) |
 | Pulse width | not determined | not determined |
-| Fibers firing at discomfort, seated | 370 (250 to 730) | 1,700 (910 to 2,800) |
+| Fibers firing at discomfort, seated | 550 (360 to 1,000) | 1,800 (950 to 2,500) |
 
 - **What the data pin down: how far the cord moves.** The CSF thins by about
   2 mm on lying down, 1.7 or 2.2 mm depending on the fiber model, with a
-  90% interval under 1 mm wide in either.
-- **What they leave open:** the pulse width, and the fiber count beyond a
-  floor of about 17,000. The count trades against how fast fiber numbers
-  fall with diameter (correlation 0.5 to 0.7 in the posterior), and its
-  upper end is the limit of the allowed range, not a finding.
-- **A discomfort-level ECAP is a small fraction of the fibers:** about 1.4%
-  of them with the MRG fiber, 0.3% with Sweeney.
+  90% interval under 1 mm wide in either. The pulse shape and the histology
+  leave it where it was.
+- **A discomfort-level ECAP is a small fraction of the fibers:** about 1% of
+  them with the MRG fiber.
 - **The electrodes matter here too.** With one cathode in place of the
-  guarded cathode, the Sweeney fit puts the thinning at 1.9 mm (1.6 to 2.3)
+  guarded cathode, the Sweeney fit puts the thinning at 1.9 mm (1.5 to 2.3)
   instead of 1.7.
 
 ### How the growth curve is read
@@ -399,11 +477,17 @@ threshold is within 3% of their cell's fiber in 90% of cells, and above 10%
 recruitment the two populations give the same ECAP to within 1% (checked for
 the Sweeney fiber with one cathode).
 
+Each curve has 600 points, crowded toward the first fiber's threshold. With
+many fibers the ECAP reaches 19.4 µV within a few percent of that threshold;
+an earlier version with 240 evenly spread points left only a handful of
+points there, which made the fit jagged at high fiber counts.
+
 ### What the calibration does not do
 
 - **Four numbers, five unknowns.** The fit is not a test; any flexible model
-  would pass it. The tests are the held-out pulse-width response and the
-  comparison between the two fiber models.
+  would pass it. The tests are the held-out pulse-width response, the
+  comparison between the two fiber models, and whether the fit survives the
+  histology.
 - **Medians of a varied group.** The patients' thresholds span 0.6 to
   20.7 mA. The calibration describes a typical patient, not any one of them,
   and the uncertainty on each median is an estimate
@@ -412,12 +496,51 @@ the Sweeney fiber with one cathode).
 - **Thicknesses are limited to the solved range,** 1.5 to 5.0 mm. Both
   fiber models run into one end of it (Sweeney at the thin end lying down,
   MRG at the thick end seated), so those intervals are cut off.
-- **The pulse is still monophasic.** The patients' pulses were biphasic.
+- **The second phase of the pulse is a factor, not a simulation.** One
+  factor per diameter and pulse width, measured at one CSF thickness on 60
+  fibers, stands for every site and posture. At 150 µs, across 235 fibers
+  and two postures, a fiber's own factor is within 0.5% of its diameter's
+  (median; 2.4% at worst).
+- **The histology is second-hand:** two modelling papers' readings of one
+  study of two subjects, measured in the outer 0.3 mm of the dorsal columns
+  and applied to the whole dorsal half, as the published models do.
 - **Everything else is held fixed:** the anatomy, the conductivities, the
   diameter range.
 - **The simulator is checked against NEURON only above 10% recruitment.**
   The calibration works below that, where it relies on the surrogate's
   thresholds for the finer fibers and on their borrowed waveforms.
+
+## The growth-rate rise, without fitting
+
+With nothing fitted and the published model's three CSF thicknesses, the
+rise in growth rate from 4.4 to 2.0 mm was 272% for the MRG fiber with equal
+numbers of fibers at every diameter, against 232% in the published model.
+Two candidate explanations were tested. Neither closes the gap.
+
+| Fluid layer thinning from 4.4 to 2.0 mm, MRG fiber, guarded cathode | ECAP threshold | Growth rate |
+|---|---|---|
+| Equal numbers at every diameter | 67% lower | 272% higher |
+| Numbers halving every 2 µm | 70% lower | 223% higher |
+| Numbers as histology has them (54% to 60% fewer per µm) | 63% to 64% lower | 367% to 402% higher (90% intervals: 293% to 646%) |
+| Published model | 72% lower | 232% higher |
+| Biphasic in place of cathodic-only pulse | 0.5 points more | about 1% more |
+
+- **The pulse shape is not the cause.** The second phase raises thresholds
+  by nearly the same factor in both postures.
+- **The measured diameter mix makes it worse, not better.** The rise is
+  smallest for a moderate fall in fiber numbers and grows again when small
+  fibers dominate, as they do in the histology.
+- **With that mix the model does match the published model's sizes:**
+  thresholds of 2.0 to 2.4 mA at 2.0 mm and 5.4 to 6.7 mA at 4.4 mm
+  (published: a 4 µV ECAP at 2.1 and 6.9 mA).
+- **What is left is something this model does not share with the published
+  one.** The article does not say how the model's ECAP threshold and growth
+  rate were read from its curve, and the earlier papers it builds on use a
+  sensory variant of MRG.
+- **The comparison that matters is with the patients, and there the model
+  fits:** the calibration reproduces their 179% with 2.0 to 2.2 mm of
+  thinning. The 4.4 and 2.0 mm of the unfitted comparison are the published
+  model's assumption, 2.4 mm apart.
 
 ## What this does and does not show
 
@@ -426,8 +549,9 @@ the Sweeney fiber with one cathode).
 - The fit here is a plain hinge. The paper fits a curved transition with a
   stimulus-artifact term, and its percentages come from a mixed-effects model
   across pulse widths of 100–200 µs.
-- **Pulses are monophasic throughout;** the patients' were biphasic. The
-  first two stages use one cathode; the guarded cathode comes in with the
+- **Pulses are monophasic up to the calibration,** which adds the second
+  phase of the patients' biphasic pulse as a measured factor. The first two
+  stages use one cathode; the guarded cathode comes in with the
   fiber-population test.
 - Which CSF thicknesses correspond to seated and supine is not known for
   these patients. The paper's own model uses 3.2 mm as its reference and
@@ -442,19 +566,20 @@ the Sweeney fiber with one cathode).
 
 ## What is still open
 
-- **The growth-rate rise** is 272% in the best version of this model, 232%
-  in the published model, 179% in patients. Candidates: the mix of fiber
-  diameters (measured densities would settle it), collaterals into the gray
-  matter, and the biphasic pulse.
-- **Absolute values with the MRG fiber** sit low: threshold and growth rate
-  when seated are both under the patients' medians at the thickest CSF
-  solved. Fields for thicker CSF, or less conductive tissue between the lead
-  and the cord, would be the next things to try.
-- **The fiber count** is bounded only from below.
-- **One study.** Every number here is from Brucker-Hahn et al. (2023).
-- **The closed-loop results** in [control/](../control/README.md) still use
-  the small block of Sweeney fibers. They have not been re-run on the
-  calibrated model.
+- **The pulse-width response.** With the patients' pulse the MRG fiber is
+  about twice too slow (552 against 258 µs), as the published model is
+  (669 µs). A sensory fiber model, or simulating the second phase instead
+  of applying a factor, are the next things to try.
+- **The growth-rate rise without fitting** is above the published model's
+  for every fiber population tried, and furthest above for the one histology
+  supports.
+- **Absolute values when seated** sit low: the fitted growth rate is about
+  half the patients' median, and the MRG fit wants the thickest CSF the
+  solved fields allow.
+- **The histology was not read at its source.** The fiber count rests on two
+  modelling papers' readings of it, which differ threefold.
+- **One study.** Every patient number here is from Brucker-Hahn et al.
+  (2023).
 
 ## Reproduce
 
@@ -465,6 +590,7 @@ python -m validation.population                            # the four population
 python -m validation.population --configuration clinical [--model mrg]
 python -m validation.calibrate --model mrg --reuse         # the calibration from stored features: seconds
 python -m validation.calibrate --model mrg                 # from scratch: half an hour, needs fem/data/fields_dense.npz
+python -m validation.pulse_shape [--part pulse_width] [--model sweeney]   # the second phase, in NEURON: ten minutes
 ```
 
 Rebuilding a simulator for the wide population needs NEURON: add `--build`,

@@ -16,7 +16,8 @@ from scs_mcp import tools
 INSTRUCTIONS = f"""\
 Tools for a computational model of ECAP-controlled spinal cord stimulation.
 
-The model is a finite-element model of the spinal canal with an epidural lead.
+The model is a finite-element model of the spinal canal with an epidural lead
+and MRG nerve fibers, calibrated to published ECAP recordings from patients.
 Posture is given as the dorsal CSF thickness in mm: less fluid between the
 lead and the cord means a closer cord.
 
@@ -56,16 +57,17 @@ def model_info() -> dict[str, Any]:
 
 @server.tool(title="Simulate one pulse", annotations=READ_ONLY)
 @reports_input_errors
-def simulate_ecap(current_ma: float, csf_thickness_mm: float = 3.2,
+def simulate_ecap(current_ma: float, csf_thickness_mm: float | None = None,
                   include_waveform: bool = False) -> dict[str, Any]:
     """Simulate one stimulus pulse and return the ECAP amplitude (N1-P2, in
     microvolts) and the percentage of fibers recruited.
 
     Args:
-        current_ma: Stimulus current, 0 to 60 mA (0.1 ms cathodic pulse).
-        csf_thickness_mm: Dorsal CSF thickness, 1.5 to 5.25 mm. 3.2 is the
-            baseline posture; smaller means the cord is closer to the lead
-            (2.0 for lying on the back).
+        current_ma: Stimulus current, 0 to 60 mA (biphasic pulse, guarded
+            cathode).
+        csf_thickness_mm: Dorsal CSF thickness, 1.5 to 5.0 mm. Default: the
+            calibrated seated posture (see model_info); smaller means the
+            cord is closer to the lead, as when lying on the back.
         include_waveform: Also return the recorded potential over time.
     """
     return tools.simulate_ecap(current_ma, csf_thickness_mm, include_waveform)
@@ -76,11 +78,11 @@ def simulate_ecap(current_ma: float, csf_thickness_mm: float = 3.2,
 def sweep(csf_thicknesses_mm: list[float], current_start_ma: float = 0.0, current_stop_ma: float = 25.0,
           current_step_ma: float = 0.5) -> dict[str, Any]:
     """Run a current sweep at each dorsal CSF thickness and return the ECAP
-    growth curves, with each curve's ECAP threshold, growth rate and
-    perception current.
+    growth curves, with each curve's ECAP threshold, growth rate and the
+    current at which the ECAP reaches the patients' median ECAP at discomfort.
 
     Args:
-        csf_thicknesses_mm: One or more thicknesses, each 1.5 to 5.25 mm.
+        csf_thicknesses_mm: One or more thicknesses, each 1.5 to 5.0 mm.
         current_start_ma: First current of the sweep.
         current_stop_ma: Last current of the sweep, at most 60 mA.
         current_step_ma: Step between currents. At most 2000 points in total.
@@ -90,7 +92,7 @@ def sweep(csf_thicknesses_mm: list[float], current_start_ma: float = 0.0, curren
 
 @server.tool(title="Propose stimulation settings", annotations=READ_ONLY)
 @reports_input_errors
-def propose_settings(target: float, target_type: str = "ecap_uv", csf_thicknesses_mm: list[float] = [3.2],
+def propose_settings(target: float, target_type: str = "ecap_uv", csf_thicknesses_mm: list[float] | None = None,
                      max_current_ma: float = 40.0, csf_tolerance_mm: float = 0.5) -> dict[str, Any]:
     """Find the smallest stimulus current that produces a target response at
     each dorsal CSF thickness, and report what that fixed current would do if
@@ -101,7 +103,7 @@ def propose_settings(target: float, target_type: str = "ecap_uv", csf_thicknesse
             percentage of fibers recruited.
         target_type: "ecap_uv" or "recruited_pct".
         csf_thicknesses_mm: Postures to propose a current for, each 1.5 to
-            5.25 mm.
+            5.0 mm. Default: the calibrated seated posture.
         max_current_ma: Upper limit on the proposed current, at most 60 mA.
         csf_tolerance_mm: How much the CSF thickness might change, for the
             robustness check; 0 to 1.5 mm.
@@ -112,7 +114,7 @@ def propose_settings(target: float, target_type: str = "ecap_uv", csf_thicknesse
 @server.tool(title="Run a closed-loop trial", annotations=READ_ONLY)
 @reports_input_errors
 def run_closed_loop(controller: str = "proportional_step", target_ecap_uv: float | None = None,
-                    gain: float | None = None, programmed_ma: float | None = None, noise_uv: float = 5.0,
+                    gain: float | None = None, programmed_ma: float | None = None, noise_uv: float = 2.0,
                     duration_s: float = 60.0, csf_profile: list[list[float]] | None = None, seed: int = 0,
                     upper_ecap_uv: float | None = None, lower_ecap_uv: float | None = None,
                     decrease_pct: float = 5.0, increase_pct: float = 1.0,
@@ -134,12 +136,15 @@ def run_closed_loop(controller: str = "proportional_step", target_ecap_uv: float
             controllers, above 0 and at most 2. Default 0.5 for
             proportional_step and 0.15 for fixed_step.
         programmed_ma: Starting current, and the current of "fixed_current".
-            Default: 1.2 times the perception current at baseline.
-        noise_uv: Standard deviation of the ECAP measurement noise.
+            Default: the current whose ECAP, seated, is half the patients'
+            median ECAP at discomfort.
+        noise_uv: Standard deviation of the ECAP measurement noise per pulse.
+            The default of 2 uV is an assumption.
         duration_s: Length of the trial, 1 to 120 s.
         csf_profile: Optional [[time_s, csf_thickness_mm], ...] breakpoints,
             linearly interpolated. Default: a built-in 60 s scenario in which
-            the patient lies down, gets up, coughs and walks.
+            the patient lies down (to the calibrated supine posture), gets
+            up, coughs and walks.
         seed: Seed of the measurement noise.
         upper_ecap_uv: ecap_thresholds only. Default 110% of the target.
             Required when programmed_ma produces no ECAP at rest.
@@ -159,26 +164,27 @@ def run_closed_loop(controller: str = "proportional_step", target_ecap_uv: float
 
 @server.tool(title="Single-fiber thresholds", annotations=READ_ONLY)
 @reports_input_errors
-def fiber_thresholds(diameters_um: list[float] = [9.0], csf_thicknesses_mm: list[float] = [3.2],
-                     pulse_widths_ms: list[float] = [0.1], configuration: str = "monopolar",
+def fiber_thresholds(diameters_um: list[float] = [9.0], csf_thicknesses_mm: list[float] | None = None,
+                     pulse_widths_ms: list[float] = [0.1], configuration: str = "guarded_cathode",
                      depth_mm: float = 0.2, lateral_mm: float = 0.2, anodic: bool = False) -> dict[str, Any]:
-    """Predict the activation threshold of single fibers with the neural
+    """Predict the activation threshold of single MRG fibers with the neural
     surrogate, for every combination of diameter, dorsal CSF thickness and
     pulse width. Use this to explore pulse width and electrode configuration,
     which the ECAP tools hold fixed.
 
     Args:
-        diameters_um: Fiber diameters (trained range 6 to 12 um).
-        csf_thicknesses_mm: Dorsal CSF thicknesses, each 1.5 to 5.25 mm.
+        diameters_um: Fiber diameters, 5.7 to 16 um.
+        csf_thicknesses_mm: Dorsal CSF thicknesses, each 1.5 to 5.0 mm.
+            Default: the calibrated seated posture.
         pulse_widths_ms: Pulse widths (trained range 0.05 to 0.5 ms).
-        configuration: "monopolar", "bipolar" (anode on the next contact,
-            7 mm away), "bipolar_wide" (anode two contacts away) or
-            "guarded_cathode" (half the return on each neighbour; not in the
-            training data).
+        configuration: "guarded_cathode" (half the return on each neighbour,
+            as the ECAP tools use; not in the training data), "monopolar",
+            "bipolar" (anode on the next contact, 7 mm away) or
+            "bipolar_wide" (anode two contacts away).
         depth_mm: Depth of the fiber below the dorsal surface of the cord;
-            the nearest modelled site between 0.2 and 1.8 mm is used.
+            the nearest modelled site in the dorsal half of the cord is used.
         lateral_mm: Distance of the fiber from the midline; the nearest
-            modelled site between 0.2 and 1.0 mm is used.
+            modelled site is used.
         anodic: Monopolar only: stimulate with an anode instead of a cathode.
     """
     return tools.fiber_thresholds(diameters_um, csf_thicknesses_mm, pulse_widths_ms, configuration,

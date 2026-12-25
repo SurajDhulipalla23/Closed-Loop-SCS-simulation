@@ -116,19 +116,38 @@ def test_reported_calibration_follows_from_the_stored_features(reference, tag):
 def test_both_fiber_models_fit_the_posture_data():
     for tag in ("sweeney", "mrg"):
         saved = _saved(tag)
-        assert all(abs(row["z_best"]) < 1.5 for row in saved["fit"].values())
+        assert saved["pulse"] == "biphasic"
+        assert all(abs(row["z_best"]) < 2.0 for row in saved["fit"].values())
         low, mid, high = (saved["parameters"]["csf_change_mm"][k] for k in ("low", "median", "high"))
         assert 1.4 < mid < 2.6 and high - low < 1.0          # the data pin down how far the cord moves
     assert abs(_saved("sweeney")["log_evidence"] - _saved("mrg")["log_evidence"]) < 1.0
 
 
-def test_only_the_mrg_fiber_predicts_the_pulse_width_response():
-    sweeney, mrg = _saved("sweeney")["predictions"], _saved("mrg")["predictions"]
-    assert abs(mrg["chronaxie_us"]["z"]) < 2 and abs(mrg["rheobase_ma"]["z"]) < 2
-    assert sweeney["chronaxie_us"]["z"] < -5 and sweeney["rheobase_ma"]["z"] > 2
-    low, high = mrg["chronaxie_us"]["patients_range"]
-    assert low < mrg["chronaxie_us"]["median"] < high
-    assert sweeney["chronaxie_us"]["median"] < low
+def test_histology_makes_the_posture_data_favour_the_mrg_fiber():
+    sweeney, mrg = _saved("sweeney")["with_anatomy"], _saved("mrg")["with_anatomy"]
+    assert mrg["log_evidence"] - sweeney["log_evidence"] > 2.0                    # a Bayes factor above 7
+    assert max(abs(row["z_best"]) for row in mrg["fit"].values()) < max(abs(row["z_best"]) for row in sweeney["fit"].values())
+    for result in (sweeney, mrg):                                                # the thinning does not depend on it
+        assert 1.5 < result["parameters"]["csf_change_mm"]["median"] < 2.3
+
+
+def test_neither_fiber_predicts_the_pulse_width_response_and_mrg_is_closer():
+    """With the patients' biphasic pulse the MRG fiber is about twice too slow
+    and the Sweeney fiber about ten times too fast."""
+    for key in (None, "with_anatomy"):
+        sweeney, mrg = ((_saved(tag)[key] if key else _saved(tag))["predictions"] for tag in ("sweeney", "mrg"))
+        low, high = mrg["chronaxie_us"]["patients_range"]
+        patients = mrg["chronaxie_us"]["patients_median"]
+        assert low < patients < mrg["chronaxie_us"]["median"] < high             # inside the patients' range
+        assert sweeney["chronaxie_us"]["median"] < low                           # outside it
+        assert 1.8 < mrg["chronaxie_us"]["median"] / patients < 2.5
+        assert 9 < patients / sweeney["chronaxie_us"]["median"] < 13
+        assert 2 < abs(mrg["chronaxie_us"]["z"]) < 4 and sweeney["chronaxie_us"]["z"] < -8
+        assert mrg["rheobase_ma"]["z"] < -1.5 and sweeney["rheobase_ma"]["z"] > 2.5
+    published = json.loads(calibrate.REFERENCE.read_text())["published_model"]["strength_duration"]
+    ours = _saved("mrg")["with_anatomy"]["predictions"]
+    assert ours["chronaxie_us"]["median"] == pytest.approx(published["chronaxie_us"], rel=0.25)   # like the published model
+    assert ours["rheobase_ma"]["median"] == pytest.approx(published["rheobase_ma"], rel=0.4)
 
 
 def test_electrode_configuration_changes_the_inferred_thinning():

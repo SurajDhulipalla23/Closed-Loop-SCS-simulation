@@ -1,14 +1,17 @@
 """Closed-loop versus fixed-current stimulation through a posture scenario.
 
-    python -m control.simulate                # uniform-medium simulator
-    python -m control.simulate --model fem    # finite-element simulator
+    python -m control.simulate --model calibrated   # the model calibrated to patient recordings
+    python -m control.simulate                      # uniform-medium simulator
+    python -m control.simulate --model fem          # finite-element simulator, small block of Sweeney fibers
 
-Needs control/data/plant.npz (see control/plant.py) or plant_fem.npz (see
-control/plant_fem.py). Writes metrics.json and two figures to control/results/
+Needs control/data/plant_calibrated.npz (see control/calibrated.py), plant.npz
+(control/plant.py) or plant_fem.npz (control/plant_fem.py). Writes
+metrics.json and two figures to control/results/calibrated/, control/results/
 or control/results/fem/.
 """
 import argparse
 import json
+import multiprocessing as mp
 from pathlib import Path
 
 import numpy as np
@@ -35,6 +38,16 @@ OVER, UNDER = 1.5, 0.5     # over- and under-stimulation, as multiples of the ta
 FEM_LYING_DCSF = 2.0
 FEM_PROGRAMMED_FACTOR = 1.2
 FEM_MAX_FACTOR = 3.0       # current limit, as a multiple of the programmed current
+
+# Calibrated simulator: the scenario runs between the calibrated seated and
+# lying CSF thicknesses. The target is half the patients' median ECAP at
+# discomfort, and the current programmed is the one that gives it when seated.
+# The ECAPs are tens of times smaller than in the two earlier simulators, so
+# the measurement noise is set lower; 2 uV per pulse is an assumption, and
+# main() reports what 1 and 5 uV do.
+CALIBRATED_TARGET_FRACTION = 0.5
+CALIBRATED_NOISE_UV = 2.0
+CALIBRATED_NOISE_SWEEP_UV = (0.0, 1.0, 2.0, 5.0)
 
 # Threshold controller: change in current per pulse, as a percentage of the
 # programmed current. Assumptions; see control/README.md.
@@ -226,7 +239,10 @@ def _style(ax):
     ax.title.set_color(INK)
 
 
-def plot_scenario(t, distances, traces, target_uv, path, plt, posture_label="Lead-to-cord\ndistance (mm)"):
+def plot_scenario(t, distances, traces, target_uv, path, plt, posture_label="Lead-to-cord\ndistance (mm)",
+                  discomfort_uv=None):
+    """With `discomfort_uv` the ECAP and recruitment are drawn on log scales:
+    on the calibrated simulator the fixed-current ECAP is 25 times the target."""
     fig, axes = plt.subplots(4, 1, figsize=(9, 8.6), sharex=True,
                              gridspec_kw=dict(height_ratios=[1, 1, 1.5, 1]))
     axes[0].plot(t, distances, color=MUTED, linewidth=1.5)
@@ -246,6 +262,22 @@ def plot_scenario(t, distances, traces, target_uv, path, plt, posture_label="Lea
     axes[2].set_ylabel("ECAP amplitude (µV)")
     axes[3].set_ylabel("Fibers\nrecruited (%)")
     axes[3].set_ylim(0, 105)
+    if discomfort_uv:
+        from matplotlib.ticker import FuncFormatter
+        plain = FuncFormatter(lambda v, _: f"{v:g}")
+        axes[2].axhline(discomfort_uv, color=INK, linewidth=1)
+        axes[2].annotate("patients' median ECAP at discomfort", (t[0], discomfort_uv), xytext=(6, 4),
+                         textcoords="offset points", ha="left", color=INK, fontsize=9)
+        axes[2].set_yscale("log")
+        axes[2].set_ylim(2, 1.6 * traces["open"]["ecap"].max())
+        axes[2].set_ylabel("ECAP amplitude\n(µV, log scale)")
+        axes[2].yaxis.set_major_formatter(plain)
+        axes[3].set_yscale("log")
+        axes[3].set_ylim(0.05, 100)
+        axes[3].set_ylabel("Fibers recruited\n(%, log scale)")
+        axes[3].yaxis.set_major_formatter(plain)
+        for ax in axes[2:]:
+            ax.minorticks_off()
     axes[3].set_xlabel("Time (s)")
     axes[3].set_xlim(t[0], t[-1])
     for ax in axes:
@@ -285,25 +317,95 @@ def plot_gain_sweep(gains, sweeps, open_error, path, plt):
     plt.close(fig)
 
 
+# --- uncertainty of the calibration, carried through the loop --------------
+
+_ensemble = None
+POSTERIOR_METRICS = ("rms_error_pct", "in_window_pct", "overstimulated_pct", "understimulated_pct",
+                     "above_discomfort_pct")
+
+
+def above_discomfort(trace):
+    """Share of pulses whose ECAP is above the patients' median ECAP at
+    discomfort [%]. Meaningful on the calibrated simulator only."""
+    from control import calibrated
+    return float(100 * np.mean(trace["ecap"] > calibrated.DISCOMFORT_UV))
+
+
+def _with_discomfort(trace, target):
+    return dict(summarize(trace, target), above_discomfort_pct=above_discomfort(trace))
+
+
+def _draw_task(task):
+    """The scenario on the simulator of one posterior draw: metrics of each
+    controller. Every draw has its own postures, programmed current and loop
+    slopes, found the same way as for the best fit."""
+    global _ensemble
+    from control import calibrated
+    if _ensemble is None:
+        _ensemble = calibrated.ensemble()
+    k, fixed_step_gain = task
+    plant = _ensemble[k]
+    t = np.arange(0.0, DURATION_S, 1.0 / RATE_HZ)
+    distances = csf_scenario(t, plant.baseline, plant.lying)
+    programmed, target = calibrated.operating_point(plant, CALIBRATED_TARGET_FRACTION)
+    slope = growth_slope(plant, programmed, plant.baseline, half_width=0.1 * programmed)
+    max_ma = FEM_MAX_FACTOR * programmed
+    controllers = dict(
+        fixed_current=FixedCurrent(programmed),
+        proportional_step=ProportionalStepController(target, slope * programmed, DEFAULT_GAIN, programmed, max_ma),
+        fixed_step=FixedStepController(target, slope, fixed_step_gain, programmed, max_ma))
+    return {name: _with_discomfort(run(plant, c, distances, noise_uv=CALIBRATED_NOISE_UV, seed=k), target)
+            for name, c in controllers.items()}
+
+
+def over_the_posterior(fixed_step_gain, workers=8):
+    """Median and 90% interval of each controller's metrics over the
+    posterior draws stored with the calibrated simulator."""
+    from control import calibrated
+    draws = len(calibrated.parameters()[1])
+    with mp.get_context("spawn").Pool(workers) as pool:
+        rows = pool.map(_draw_task, [(k, fixed_step_gain) for k in range(draws)], chunksize=4)
+    out = dict(draws=draws)
+    for name in rows[0]:
+        out[name] = {}
+        for metric in POSTERIOR_METRICS:
+            low, mid, high = np.quantile([row[name][metric] for row in rows], [0.05, 0.5, 0.95])
+            out[name][metric] = dict(median=float(mid), interval90=[float(low), float(high)])
+    return out
+
+
 # --- main ------------------------------------------------------------------
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--model", choices=["uniform", "fem"], default="uniform",
-                        help="simulator built on the uniform medium (default) or on the finite-element fields")
+    parser.add_argument("--model", choices=["uniform", "fem", "calibrated"], default="uniform",
+                        help="simulator built on the uniform medium (default), on the finite-element fields, "
+                             "or the one calibrated to patient recordings")
+    parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--plant", type=Path, help="simulator file, overriding --model's")
     parser.add_argument("--out", type=Path, help="output folder, overriding --model's")
     args = parser.parse_args()
-    fem = args.model == "fem"
+    fem, tuned = args.model == "fem", args.model == "calibrated"
     if fem:
         from control import plant_fem
-    out = args.out or (HERE / "results" / "fem" if fem else HERE / "results")
+    out = args.out or (HERE / "results" / args.model if fem or tuned else HERE / "results")
     out.mkdir(parents=True, exist_ok=True)
 
-    plant = EcapPlant(args.plant or (plant_fem.DATA_PATH if fem else DATA_PATH))
+    noise = NOISE_UV
+    if tuned:
+        from control import calibrated
+        plant = calibrated.load(path=args.plant or calibrated.DATA_PATH)
+    else:
+        plant = EcapPlant(args.plant or (plant_fem.DATA_PATH if fem else DATA_PATH))
     t = np.arange(0.0, DURATION_S, 1.0 / RATE_HZ)
     baseline = plant.baseline
-    if fem:
+    if tuned:
+        distances = csf_scenario(t, baseline, plant.lying)
+        programmed, _ = calibrated.operating_point(plant, CALIBRATED_TARGET_FRACTION)
+        max_ma, noise = FEM_MAX_FACTOR * programmed, CALIBRATED_NOISE_UV
+        postures = tuple(float(d) for d in np.round(np.linspace(distances.max(), distances.min(), 6), 2))
+        reference, label = HERE / "data" / "none.json", "Dorsal CSF\nthickness (mm)"
+    elif fem:
         distances = csf_scenario(t, baseline)
         perception = float(np.quantile(plant.thresholds(baseline), 0.10, method="higher"))
         programmed = FEM_PROGRAMMED_FACTOR * perception
@@ -315,20 +417,21 @@ def main():
         postures = (5.4, 5.0, 4.5, 4.0, 3.5, 3.0)
         reference, label = HERE / "data" / "full_model_reference.json", "Lead-to-cord\ndistance (mm)"
     target = plant.ecap(programmed, baseline)[0]
-    slope = growth_slope(plant, programmed, baseline, half_width=0.5 if not fem else 0.1 * programmed)
+    slope = growth_slope(plant, programmed, baseline, half_width=0.1 * programmed if fem or tuned else 0.5)
+    go = lambda controller, noise_uv=noise: run(plant, controller, distances, noise_uv=noise_uv)
     log_slope = slope * programmed
 
     gains = np.round(np.arange(0.05, 2.0001, 0.05), 3)
     make = {"closed": lambda g: ProportionalStepController(target, log_slope, g, programmed, max_ma),
             "fixed_step": lambda g: FixedStepController(target, slope, g, programmed, max_ma)}
-    sweeps = {name: np.array([summarize(run(plant, factory(g), distances), target)["rms_error_pct"]
+    sweeps = {name: np.array([summarize(go(factory(g)), target)["rms_error_pct"]
                               for g in gains]) for name, factory in make.items()}
     best = {name: float(gains[int(np.argmin(errors))]) for name, errors in sweeps.items()}
 
     traces = {
-        "open": run(plant, FixedCurrent(programmed), distances),
-        "closed": run(plant, make["closed"](DEFAULT_GAIN), distances),
-        "fixed_step": run(plant, make["fixed_step"](best["fixed_step"]), distances),
+        "open": go(FixedCurrent(programmed)),
+        "closed": go(make["closed"](DEFAULT_GAIN)),
+        "fixed_step": go(make["fixed_step"](best["fixed_step"])),
     }
     open_error = summarize(traces["open"], target)["rms_error_pct"]
 
@@ -336,7 +439,7 @@ def main():
         setup=dict(model=args.model, rate_hz=RATE_HZ, duration_s=DURATION_S, pulses=len(t),
                    programmed_ma=programmed, max_ma=max_ma, baseline_posture_mm=baseline,
                    posture_min_mm=float(distances.min()), posture_max_mm=float(distances.max()),
-                   target_uv=target, noise_uv=NOISE_UV, baseline_slope_uv_per_ma=slope,
+                   target_uv=target, noise_uv=noise, baseline_slope_uv_per_ma=slope,
                    baseline_log_slope_uv=log_slope,
                    baseline_recruited_pct=100 * plant.ecap(programmed, baseline)[1]),
         fixed_current=summarize(traces["open"], target),
@@ -350,12 +453,28 @@ def main():
         growth_by_posture=growth_by_posture(plant, target, postures),
         plant_validation=validate(plant, reference) if reference.exists() else [],
     )
+    if tuned:
+        for name, key in (("fixed_current", "open"), ("proportional_step", "closed"), ("fixed_step", "fixed_step")):
+            metrics[name]["above_discomfort_pct"] = above_discomfort(traces[key])
+        metrics["setup"].update(
+            discomfort_uv=calibrated.DISCOMFORT_UV, lying_posture_mm=plant.lying, pulse_width_ms=plant.pulse_width, fibers=plant.fibers,
+            steepness_per_um=plant.steepness, target_fraction_of_discomfort_ecap=CALIBRATED_TARGET_FRACTION)
+        coarse = gains[1::4]
+        metrics["noise_sweep"] = [dict(
+            noise_uv=n,
+            fixed_current_rms_error_pct=summarize(go(FixedCurrent(programmed), n), target)["rms_error_pct"],
+            proportional_step_rms_error_pct=summarize(go(make["closed"](DEFAULT_GAIN), n), target)["rms_error_pct"],
+            proportional_step_best_gain=float(coarse[int(np.argmin(
+                [summarize(go(make["closed"](g), n), target)["rms_error_pct"] for g in coarse]))]))
+            for n in CALIBRATED_NOISE_SWEEP_UV]
+        metrics["posterior"] = over_the_posterior(best["fixed_step"], args.workers)
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2))
 
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    plot_scenario(t, distances, traces, target, out / "closed_loop.png", plt, label)
+    plot_scenario(t, distances, traces, target, out / "closed_loop.png", plt, label,
+                  discomfort_uv=calibrated.DISCOMFORT_UV if tuned else None)
     plot_gain_sweep(gains, sweeps, open_error, out / "gain_sweep.png", plt)
 
     for name in ("fixed_current", "fixed_step", "proportional_step"):

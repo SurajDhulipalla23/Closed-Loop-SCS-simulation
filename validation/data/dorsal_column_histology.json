@@ -1,0 +1,24 @@
+{
+  "what": "How many myelinated fibers the human dorsal columns hold and how their number falls with diameter, as two modelling papers read one histological study.",
+  "primary_source": "Feirabend HKP, Choufoer H, Ploeger S, Holsheimer J, van Gool JD. Morphometry of human superficial dorsal and dorsolateral column fibres: significance to spinal cord stimulation. Brain 2002;125:1137-1149. Superficial 300 um of the dorsal columns at T10-T11, two subjects.",
+  "primary_source_read": false,
+  "note": "The primary paper is paywalled and was not read. The numbers below were transcribed from the two secondary sources; the abstract's figure is the only one taken from the primary. The two readings disagree by about a factor of three on how many large fibers there are, so both are kept.",
+  "density_all_fibers_per_1000_um2": 22.92,
+  "abstract_share_above_10p7_um_pct": 0.5,
+  "readings": {
+    "zander_2020": {
+      "source": "Zander HJ, Graham RD, Anaya CJ, Lempka SF. J Neural Eng 2020;17:036019 (PMC8351789), Methods. Read in the text: 22.92 fibers per 1000 um2, white-matter area 23.62 mm2, about 541,000 axons, and the number of model fibers in each diameter group (about 1% of each).",
+      "share_of": "model fibers, groups from 5.7 um up",
+      "diameter_um": [5.7, 7.3, 8.7, 10.0, 11.5],
+      "count": [1145, 717, 274, 89, 28],
+      "last_group_holds_all_larger": true
+    },
+    "lee_2011": {
+      "source": "Lee D, Hershey B, Bradley K, Yearwood T. Med Biol Eng Comput 2011;49:765-774 (PMC3121943), legend of figure 4, citing Feirabend et al. Read from the figure image.",
+      "share_of": "all myelinated dorsal column fibers, percent",
+      "diameter_um": [5.7, 7.5, 8.7, 11.5, 12.8, 14.0],
+      "share_pct": [25, 10, 3, 0.25, 0.08, 0.025],
+      "last_group_holds_all_larger": false
+    }
+  }
+}

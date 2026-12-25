@@ -1,9 +1,10 @@
 """The model behind the MCP tools, as plain functions returning JSON-ready dicts.
 
 Nothing here depends on the MCP SDK, so the functions can be tested and used
-directly. ECAP functions use the fast simulator built on the finite-element
-fields (numpy and scipy only); fiber_thresholds uses the neural surrogate
-retrained on those fields (PyTorch, imported on first use).
+directly. ECAP functions use the fast simulator calibrated to patient
+recordings (control/calibrated.py; numpy and scipy only): MRG fibers in the
+finite-element fields, the patients' electrodes and pulse. fiber_thresholds
+uses the neural surrogate for the MRG fiber (PyTorch, imported on first use).
 
 Posture is the dorsal CSF thickness: how much fluid lies between the dura
 under the lead and the cord. Less fluid means a closer cord.
@@ -14,9 +15,8 @@ from pathlib import Path
 
 import numpy as np
 
-from control import plant_fem, simulate as loop
-from control.plant import PW_MS, EcapPlant
-from validation import compare_posture
+from control import calibrated, simulate as loop
+from validation import calibrate
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -24,20 +24,21 @@ MAX_CURRENT_MA = 60.0            # largest stimulus current any tool accepts
 MAX_SWEEP_POINTS = 2000
 MAX_THRESHOLD_CASES = 500
 SCAN_STEP_MA = 0.05
-FIBERS_REPRESENTED = 30000       # the simulated fibers stand for this many
-PERCEPTION_RECRUITED = 0.10      # "perception" in the model: 10% of fibers recruited (Brucker-Hahn et al. 2023)
+FIXED_STEP_GAIN = 0.3                                # best fixed-step gain on the calibrated simulator (control/results/calibrated)
+DISCOMFORT_UV = calibrated.DISCOMFORT_UV   # patients' median ECAP at discomfort (Brucker-Hahn et al. 2023)
+CURVE_POINTS = 300
 CONTROLLERS = ("proportional_step", "fixed_step", "ecap_thresholds", "fixed_current")
-DEFAULT_GAIN = {"proportional_step": loop.DEFAULT_GAIN, "fixed_step": 0.15}   # fixed_step: best in control/results/fem
+DEFAULT_GAIN = {"proportional_step": loop.DEFAULT_GAIN, "fixed_step": FIXED_STEP_GAIN}
 # tool name -> name in fem.surrogate.CONFIGURATIONS
 CONFIGURATIONS = {"monopolar": "monopolar", "bipolar": "bipolar, adjacent contact",
                   "bipolar_wide": "bipolar, one contact skipped", "guarded_cathode": "guarded cathode"}
 
 CAVEAT = ("Research simulation only: not a medical device and not for programming a real stimulator. "
-          "Against published patient recordings and a published model, this model matches how much the ECAP "
-          "threshold falls when the cord moves closer, but its thresholds are about 2-3 times too high, its "
-          "ECAPs several times too large, its ECAP growth rate rises too much as the cord approaches, and its "
-          "fibers respond too quickly to pulse width. The tissue conductivities were not checked against "
-          "their sources.")
+          "The model was calibrated to four published summary statistics from twelve patients of one study "
+          "(median ECAP threshold and growth rate when seated, and how each changes on lying down); it stands "
+          "for a median patient, not any individual. Its response to pulse width was not fitted and is too "
+          "slow (see model_info). The fiber count and diameter mix come from two secondary readings of one "
+          "histological study. The tissue conductivities were not checked against their sources.")
 
 
 class ModelInputError(ValueError):
@@ -46,33 +47,48 @@ class ModelInputError(ValueError):
 
 @lru_cache(maxsize=1)
 def plant():
-    return EcapPlant(plant_fem.DATA_PATH)
+    return calibrated.load()
 
 
 @lru_cache(maxsize=1)
 def ensemble():
     try:
-        from fem import surrogate as fem_surrogate
+        import fiber_models
         from surrogate import train
     except ImportError as error:      # PyTorch not installed
         raise ModelInputError(f"fiber_thresholds needs PyTorch and scikit-learn: {error}") from error
-    return train.load_ensemble(fem_surrogate.MODEL_PATH)
+    return train.load_ensemble(fiber_models.get(calibrated.MODEL).surrogate_path)
 
 
 def baseline_csf():
     return plant().baseline
 
 
-def perception_current(csf_mm=None):
-    """Current [mA] that recruits 10% of the fibers: the model's stand-in for
-    the perception threshold."""
+@lru_cache(maxsize=64)
+def growth_features(csf_mm):
+    """The growth curve read as the clinic reads it, from zero up to the
+    current where the ECAP reaches the patients' median ECAP at discomfort:
+    ECAP threshold [mA], growth rate [uV/mA], that current [mA], and the
+    share of fibers firing there [%]. None where the ECAP never gets there."""
     p = plant()
-    csf_mm = p.baseline if csf_mm is None else csf_mm
-    return float(np.quantile(p.thresholds(csf_mm), PERCEPTION_RECRUITED, method="higher"))
+    top = p.current_for(DISCOMFORT_UV, csf_mm, hi=MAX_CURRENT_MA)
+    if p.ecap(top, csf_mm)[0] < DISCOMFORT_UV:
+        return None
+    current = 1.05 * top * np.arange(1, CURVE_POINTS + 1) / CURVE_POINTS
+    ecap, fraction = np.array([p.ecap(i, csf_mm) for i in current]).T
+    threshold, growth, recruited = calibrate.read_curve(current, ecap, fraction, DISCOMFORT_UV)
+    return dict(ecap_threshold_ma=float(threshold), growth_rate_uv_per_ma=float(growth),
+                discomfort_current_ma=float(top), recruited_at_discomfort_pct=float(100 * recruited))
+
+
+def discomfort_current(csf_mm=None):
+    """Current [mA] whose ECAP is the patients' median ECAP at discomfort."""
+    p = plant()
+    return p.current_for(DISCOMFORT_UV, p.baseline if csf_mm is None else csf_mm, hi=MAX_CURRENT_MA)
 
 
 def default_programmed_ma():
-    return round(loop.FEM_PROGRAMMED_FACTOR * perception_current(), 2)
+    return round(calibrated.operating_point(plant(), loop.CALIBRATED_TARGET_FRACTION)[0], 2)
 
 
 # --- argument checks ----------------------------------------------------------
@@ -102,31 +118,47 @@ def model_info():
     """What the model is, the ranges it supports, and how far to trust it."""
     p = plant()
     low, high = p.posture_range
-    metrics = json.loads((ROOT / "control" / "results" / "fem" / "metrics.json").read_text())
-    comparison = json.loads((ROOT / "validation" / "results" / "comparison.json").read_text())
-    surrogate = json.loads((ROOT / "fem" / "results" / "surrogate.json").read_text())["sets"]
-    fem, patients = comparison["finite_element"], comparison["patients"]
-    error = lambda name: round(surrogate[name]["both_field_types"]["median_pct"], 2)
+    metrics = json.loads((ROOT / "control" / "results" / "calibrated" / "metrics.json").read_text())
+    fitted = json.loads((ROOT / "validation" / "results" / "calibration_mrg.json").read_text())["with_anatomy"]
+    surrogate = json.loads((ROOT / "mrg" / "results" / "surrogate.json").read_text())["sets"]
+    check = json.loads((ROOT / "control" / "data" / "full_model_reference_population_mrg_clinical.json").read_text())
+    error = lambda name: round(surrogate[name]["with_diameter"]["median_pct"], 2)
+    seated, lying = growth_features(p.baseline), growth_features(p.lying)
+    interval = lambda row: [round(v, 2) for v in row["interval90"]]
+    change = lambda key: 100 * (lying[key] / seated[key] - 1)
+    simulated = dict(ecap_threshold_seated_ma=seated["ecap_threshold_ma"],
+                     growth_rate_seated_uv_per_ma=seated["growth_rate_uv_per_ma"],
+                     ecap_threshold_change=change("ecap_threshold_ma"), growth_rate_change=change("growth_rate_uv_per_ma"))
+    as_ratio = lambda name, value: 1 + value / 100 if name.endswith("change") else value
+    target = calibrate.targets(json.loads(calibrate.REFERENCE.read_text()))
+    off = lambda name: (np.log(as_ratio(name, simulated[name])) - target[name][0]) / target[name][1]
     return dict(
-        summary="Computational model of ECAP-controlled spinal cord stimulation: myelinated dorsal column "
-                "fibers (Sweeney node model, simulated in NEURON) in a finite-element model of the spinal "
-                "canal (cord, cerebrospinal fluid, dura, epidural tissue, bone) with an epidural lead. "
-                "Stimulation and ECAP recording both go through the layered tissue.",
+        summary="Computational model of ECAP-controlled spinal cord stimulation, calibrated to published "
+                "patient recordings: myelinated dorsal column fibers (MRG double-cable model, simulated in "
+                "NEURON) across the dorsal half of the cord, in a finite-element model of the spinal canal "
+                "(cord, cerebrospinal fluid, dura, epidural tissue, bone) with an epidural lead. Stimulation "
+                "and ECAP recording both go through the layered tissue.",
         caveat=CAVEAT,
         posture="Posture is the dorsal CSF thickness in mm: the fluid between the dura under the lead and the "
-                "cord. Less fluid means a closer cord, as when lying on the back. The published model this is "
-                "compared with uses 3.2 mm as its reference, 2.0 mm for supine and 4.4 mm as its thickest.",
+                "cord. Less fluid means a closer cord, as when lying on the back. The baseline is the "
+                "calibrated seated posture; lying_csf_thickness_mm is the calibrated supine one.",
         ecap_tools=dict(
-            pulse=f"cathodic monophasic rectangular, {PW_MS} ms, one 3 mm contact with a distant return",
-            recording="tripolar: a contact 35 mm along the lead against the mean of its two neighbours",
+            pulse=f"biphasic, cathodic phase first, {1e3 * p.pulse_width:.0f} us per phase, guarded cathode "
+                  "(one contact against its two neighbours)",
+            recording="bipolar, two contacts 35 and 42 mm along the lead",
             current_ma=[0, MAX_CURRENT_MA],
             csf_thickness_mm=[low, high],
-            baseline_csf_thickness_mm=p.baseline,
-            perception_current_ma_at_baseline=round(perception_current(), 2),
-            perception_definition="the current that recruits 10% of the fibers; discomfort is taken as 1.4 "
-                                  "times that (Brucker-Hahn et al. 2023)",
-            fibers_simulated=p.n_fibers, fibers_represented=FIBERS_REPRESENTED,
+            baseline_csf_thickness_mm=p.baseline, lying_csf_thickness_mm=p.lying,
+            at_baseline=dict(ecap_threshold_ma=round(seated["ecap_threshold_ma"], 2),
+                             growth_rate_uv_per_ma=round(seated["growth_rate_uv_per_ma"], 1),
+                             discomfort_current_ma=round(seated["discomfort_current_ma"], 2),
+                             default_programmed_ma=default_programmed_ma()),
+            discomfort_definition=f"the current where the ECAP reaches {DISCOMFORT_UV} uV, the patients' median "
+                                  "ECAP at discomfort (Brucker-Hahn et al. 2023)",
+            fibers_simulated=p.n_fibers, fibers_represented=int(round(p.fibers)),
             fiber_diameter_um=[round(float(p.diameters.min()), 1), round(float(p.diameters.max()), 1)],
+            fiber_numbers=f"fall by a factor e every {1 / p.steepness:.2f} um of diameter (histology)",
+            recruited_pct="share of the represented fibers firing, counted with their numbers",
             ecap_measure="N1-P2 amplitude in microvolts",
         ),
         closed_loop_controllers=dict(
@@ -138,38 +170,42 @@ def model_info():
                             "raises it while the ECAP is below a lower one, otherwise holds. The step sizes "
                             "are assumptions: the published descriptions do not give them.",
             fixed_current="no feedback",
+            measurement_noise_uv=f"{loop.CALIBRATED_NOISE_UV} per pulse by default: an assumption",
         ),
         fiber_threshold_tool=dict(
-            trained_range=dict(configuration=["monopolar", "bipolar", "bipolar_wide"], diameter_um=[6, 12],
+            fiber_model="MRG", pulse="one cathodic phase; biphasic_threshold_ma adds the measured effect of "
+                                     "the second phase where it was measured (0.09 to 0.3 ms)",
+            trained_range=dict(configuration=["monopolar", "bipolar", "bipolar_wide"], diameter_um=[5.7, 16],
                                csf_thickness_mm=[low, high], pulse_width_ms=[0.05, 0.5]),
-            median_error_vs_neuron_pct=dict(held_out=error("fem_test"), guarded_cathode=error("fem_guarded"),
-                                            diameter_12_to_16_um=error("fem_diameter")),
+            median_error_vs_neuron_pct=dict(held_out=error("test"), guarded_cathode=error("unseen_configuration"),
+                                            unseen_fiber_sites=error("unseen_sites")),
             note="Outside the trained range the tool still answers and flags the result.",
         ),
         accuracy=dict(
-            simulator_vs_full_model=[dict(csf_thickness_mm=r["distance_mm"], current_ma=r["current_ma"],
-                                          ecap_error_pct=round(r["ecap_error_pct"], 1))
-                                     for r in metrics["plant_validation"]],
-            vs_published_model_and_patients=dict(
-                source="Brucker-Hahn et al., J Neural Eng 2023, doi:10.1088/1741-2552/aceca4",
-                csf_4p4_to_2p0_mm=dict(
-                    ecap_threshold_lower_pct=dict(
-                        model=round(fem["pairs"]["4.4 to 2.0 mm"]["ecap_threshold_lower_pct"], 1),
-                        published_model=round(fem["pairs"]["4.4 to 2.0 mm"]["published_ecap_threshold_lower_pct"], 1),
-                        patients_seated_to_supine=patients["mixed_model"]["ecap_threshold_lower_pct"]["estimate"]),
-                    growth_rate_higher_pct=dict(
-                        model=round(fem["pairs"]["4.4 to 2.0 mm"]["growth_rate_higher_pct"], 1),
-                        published_model=round(fem["pairs"]["4.4 to 2.0 mm"]["published_growth_rate_higher_pct"], 1),
-                        patients_seated_to_supine=patients["mixed_model"]["growth_rate_higher_pct"]["estimate"])),
-                ecap_threshold_ma=dict(
-                    model={k: round(v["ecap_threshold_ma"], 1) for k, v in fem["postures"].items()},
-                    patient_medians={k: v["ecap_threshold_ma"] for k, v in patients["medians"].items()}),
-                growth_rate_uv_per_ma=dict(
-                    model={k: round(v["growth_rate_uv_per_ma"], 1) for k, v in fem["postures"].items()},
-                    patient_medians={k: v["growth_rate_uv_per_ma"] for k, v in patients["medians"].items()}),
-                chronaxie_us=dict(model=round(fem["strength_duration"]["chronaxie_us"]),
-                                  patients_median=comparison["strength_duration"]["patients"]["chronaxie_us"]["median"]),
-            ),
+            source="Brucker-Hahn et al., J Neural Eng 2023, doi:10.1088/1741-2552/aceca4",
+            fitted_to_patients={name: dict(patients=round(row["patients"], 2), model=round(simulated[name], 2),
+                                           standard_errors_off=round(float(off(name)), 2))
+                                for name, row in fitted["fit"].items()},
+            predicted_not_fitted={name: dict(patients_median=fitted["predictions"][name]["patients_median"],
+                                             patients_range=fitted["predictions"][name]["patients_range"],
+                                             model=round(fitted["predictions"][name]["median"], 1),
+                                             standard_errors_off=round(fitted["predictions"][name]["z"], 1))
+                                  for name in ("chronaxie_us", "rheobase_ma")},
+            calibrated_parameters=dict(
+                csf_seated_mm=interval(fitted["parameters"]["csf_seated_mm"]),
+                csf_lying_mm=interval(fitted["parameters"]["csf_lying_mm"]),
+                fibers=[round(v, -3) for v in fitted["parameters"]["fibers"]["interval90"]],
+                note="90% intervals; the simulator runs at the most probable point"),
+            closed_loop_over_the_calibration_uncertainty={
+                name: {metric: dict(median=round(row["median"], 1), interval90=[round(v, 1) for v in row["interval90"]])
+                       for metric, row in metrics["posterior"][name].items()}
+                for name in ("fixed_current", "proportional_step")},
+            simulator_vs_full_neuron_model=[
+                dict(csf_thickness_mm=row["distance_mm"], current_ma=row["current_ma"],
+                     full_model_ecap_uv=round(row["ecap_uv"], 1)) for row in check],
+            simulator_vs_full_neuron_model_note="for the cathodic phase and equal fiber numbers, where the "
+                                                "simulator is within 1.3% (mrg/README.md); the biphasic pulse "
+                                                "and the fiber numbers are applied on top",
         ),
     )
 
@@ -179,7 +215,7 @@ def simulate_ecap(current_ma, csf_thickness_mm=None, include_waveform=False):
     csf = _csf(baseline_csf() if csf_thickness_mm is None else csf_thickness_mm)
     current_ma = _current(current_ma)
     result = dict(_point(current_ma, csf), csf_thickness_mm=csf)
-    result["fibers_recruited_of_30000"] = int(round(result["recruited_pct"] / 100 * FIBERS_REPRESENTED))
+    result["fibers_recruited"] = int(round(result["recruited_pct"] / 100 * plant().fibers))
     if include_waveform:
         p = plant()
         wave, _ = p.waveform(current_ma, csf)
@@ -202,19 +238,18 @@ def sweep(csf_thicknesses_mm, current_start_ma=0.0, current_stop_ma=25.0, curren
                               f"{MAX_SWEEP_POINTS}. Use a larger step or fewer thicknesses.")
     curves = []
     for csf in map(_csf, csf_thicknesses_mm):
-        features = compare_posture.features(plant(), csf)
+        features = growth_features(csf) or {}
         curves.append(dict(
             csf_thickness_mm=csf,
-            ecap_threshold_ma=round(features["ecap_threshold_ma"], 3),
-            growth_rate_uv_per_ma=round(features["growth_rate_uv_per_ma"], 1),
-            perception_current_ma=round(perception_current(csf), 2),
+            **{key: (round(features[key], 3) if key in features else None)
+               for key in ("ecap_threshold_ma", "growth_rate_uv_per_ma", "discomfort_current_ma")},
             points=[_point(i, csf) for i in currents],
         ))
     return dict(
         curves=curves,
-        definitions="ecap_threshold_ma and growth_rate_uv_per_ma come from a hinge fit to the growth curve up to "
-                    "1.4 times perception_current_ma (the current that recruits 10% of fibers), independent of "
-                    "the swept range.",
+        definitions=f"ecap_threshold_ma and growth_rate_uv_per_ma come from a hinge fit to the growth curve from "
+                    f"zero up to discomfort_current_ma, the current where the ECAP reaches {DISCOMFORT_UV} uV "
+                    f"(the patients' median ECAP at discomfort). They are independent of the swept range.",
         caveat=CAVEAT,
     )
 
@@ -223,11 +258,7 @@ def _current_for(target, kind, csf_mm, max_current_ma):
     """Smallest current reaching the target at this posture, or None."""
     p = plant()
     if kind == "recruited_pct":
-        thresholds = np.sort(p.thresholds(csf_mm))
-        needed = int(np.ceil(target / 100 * p.n_fibers - 1e-9))
-        if needed <= 0:
-            return 0.0
-        current = float(thresholds[needed - 1])
+        current = float(p.recruitment_current(target / 100, csf_mm))
         return current if current <= max_current_ma else None
     for current in np.arange(SCAN_STEP_MA, max_current_ma + SCAN_STEP_MA / 2, SCAN_STEP_MA):
         if p.ecap(current, csf_mm)[0] >= target:      # the curve has small dips: scan, do not bisect
@@ -267,7 +298,7 @@ def propose_settings(target, target_type="ecap_uv", csf_thicknesses_mm=None, max
         farther = _point(current, min(high, csf + csf_tolerance_mm))
         proposals.append(dict(
             csf_thickness_mm=csf, feasible=True, **here,
-            multiple_of_perception_current=round(current / perception_current(csf), 2),
+            fraction_of_discomfort_current=round(current / discomfort_current(csf), 2),
             local_growth_uv_per_ma=round(slope, 1),
             if_cord_moves_with_current_fixed=dict(
                 closer=dict(csf_thickness_mm=round(max(low, csf - csf_tolerance_mm), 2),
@@ -285,7 +316,7 @@ def propose_settings(target, target_type="ecap_uv", csf_thicknesses_mm=None, max
 
 def _csf_profile(profile, t):
     if profile is None:
-        return loop.csf_scenario(t, baseline_csf())
+        return loop.csf_scenario(t, baseline_csf(), plant().lying)
     points = np.asarray(profile, dtype=float)
     if points.ndim != 2 or points.shape[1] != 2 or len(points) < 2:
         raise ModelInputError("csf_profile needs at least two [time_s, csf_thickness_mm] pairs")
@@ -297,7 +328,7 @@ def _csf_profile(profile, t):
 
 
 def run_closed_loop(controller="proportional_step", target_ecap_uv=None, gain=None,
-                    programmed_ma=None, noise_uv=loop.NOISE_UV, duration_s=loop.DURATION_S,
+                    programmed_ma=None, noise_uv=loop.CALIBRATED_NOISE_UV, duration_s=loop.DURATION_S,
                     csf_profile=None, seed=0, upper_ecap_uv=None, lower_ecap_uv=None,
                     decrease_pct=loop.DOWN_PCT, increase_pct=loop.UP_PCT, may_exceed_programmed=False):
     """Stimulate through a changing posture and score how well the ECAP is
@@ -341,7 +372,7 @@ def run_closed_loop(controller="proportional_step", target_ecap_uv=None, gain=No
         made = loop.ThresholdController(upper, lower, programmed_ma, decrease_pct, increase_pct,
                                         ceiling_ma=max_ma if may_exceed_programmed else None)
     else:
-        slope = loop.growth_slope(p, programmed_ma, start, half_width=max(0.5, 0.1 * programmed_ma))
+        slope = loop.growth_slope(p, programmed_ma, start, half_width=0.1 * programmed_ma)
         if slope <= 0:
             raise ModelInputError("the ECAP does not grow with current at programmed_ma; choose a current on "
                                   "the rising part of the growth curve")
@@ -361,7 +392,7 @@ def run_closed_loop(controller="proportional_step", target_ecap_uv=None, gain=No
         controller=controller, gain=gain if controller in ("proportional_step", "fixed_step") else None,
         thresholds=thresholds, target_ecap_uv=None if no_ecap_at_rest else round(target, 1),
         programmed_ma=programmed_ma,
-        programmed_as_multiple_of_perception=round(programmed_ma / perception_current(start), 2),
+        programmed_as_fraction_of_discomfort=round(programmed_ma / discomfort_current(start), 2),
         max_current_ma=round(max_ma, 2), pulses=len(t), rate_hz=loop.RATE_HZ,
         scenario="built-in: lie down, get up, cough, walk" if csf_profile is None else "custom profile",
         metrics=metrics,
@@ -382,10 +413,12 @@ def run_closed_loop(controller="proportional_step", target_ecap_uv=None, gain=No
 
 
 def fiber_thresholds(diameters_um=(9.0,), csf_thicknesses_mm=None, pulse_widths_ms=(0.1,),
-                     configuration="monopolar", depth_mm=0.2, lateral_mm=0.2, anodic=False):
-    """Activation threshold of single fibers from the neural surrogate, for
-    every combination of diameter, dorsal CSF thickness and pulse width."""
+                     configuration="guarded_cathode", depth_mm=0.2, lateral_mm=0.2, anodic=False):
+    """Activation threshold of single MRG fibers from the neural surrogate,
+    for every combination of diameter, dorsal CSF thickness and pulse width."""
+    import fiber_models
     from fem import fields as fem_fields, population, surrogate as fem_surrogate
+    from mrg import surrogate as mrg_surrogate
     from surrogate import fields as windows
     if configuration not in CONFIGURATIONS:
         raise ModelInputError(f"configuration must be one of {tuple(CONFIGURATIONS)}")
@@ -396,42 +429,57 @@ def fiber_thresholds(diameters_um=(9.0,), csf_thicknesses_mm=None, pulse_widths_
         raise ModelInputError("give at least one diameter, CSF thickness and pulse width")
     if len(cases) > MAX_THRESHOLD_CASES:
         raise ModelInputError(f"{len(cases)} combinations requested; the limit is {MAX_THRESHOLD_CASES}")
+    model = fiber_models.get(calibrated.MODEL)
     for d, csf, pw in cases:
         _csf(csf)
-        if not (2 <= d <= 20 and 0.01 <= pw <= 2):
-            raise ModelInputError("supported inputs: diameter 2-20 um, pulse width 0.01-2 ms")
-    field = fem_fields.load()
-    if not (0 <= depth_mm <= 2.0 and 0 <= lateral_mm <= 1.2):
-        raise ModelInputError("the modelled fibers lie 0.2-1.8 mm below the cord surface and 0.2-1.0 mm from "
-                              "the midline: need 0 <= depth_mm <= 2 and 0 <= lateral_mm <= 1.2")
+        if not (model.d_range[0] <= d <= model.d_range[1] and 0.01 <= pw <= 2):
+            raise ModelInputError(f"supported inputs: diameter {model.d_range[0]}-{model.d_range[1]} um, "
+                                  "pulse width 0.01-2 ms")
+    field = fem_fields.load(fem_fields.DORSAL_HALF_PATH)
+    deepest, widest = float(field.site_depth.max()), float(field.site_x.max())
+    if not (0 <= depth_mm <= deepest + 0.2 and 0 <= lateral_mm <= widest + 0.2):
+        raise ModelInputError(f"the modelled fibers lie up to {deepest:.1f} mm below the cord surface and "
+                              f"{widest:.1f} mm from the midline")
     site = int(np.argmin((field.site_depth - depth_mm) ** 2 + (field.site_x - lateral_mm) ** 2))
 
     contacts = fem_surrogate.CONFIGURATIONS[CONFIGURATIONS[configuration]]
     sign = -1.0 if (anodic and configuration == "monopolar") else 1.0     # stimulus() is cathodic
-    phi = sign * np.concatenate([population.stimulus(field, [d], [0.0], [site], csf, contacts)
-                                 for d, csf, _ in cases])
+    offsets = [model.node_offset(d) for d, _, _ in cases]
+    phi = sign * np.concatenate([population.stimulus(field, [d], [o], [site], csf, contacts, calibrated.MODEL)
+                                 for (d, csf, _), o in zip(cases, offsets)])
     shape, scale = windows.normalize(windows.drive(phi))
     log_threshold, log_std = ensemble().predict(
-        dict(shape=shape, scale=scale, log_pw=np.log10([pw for _, _, pw in cases])))
+        dict(shape=shape, scale=scale, d_um=np.array([d for d, _, _ in cases]),
+             log_pw=np.log10([pw for _, _, pw in cases])))
 
-    trained = fem_surrogate.SPLITS["id"]
+    second_phase = calibrate.biphasic_factor(calibrated.MODEL, np.array([d for d, _, _ in cases]))   # (pw grid, cases)
+    grid = calibrate.PW_GRID
+    trained = mrg_surrogate.SPLITS["id"]
     rows = []
-    for (d, csf, pw), log_thr, std in zip(cases, log_threshold, log_std):
+    for k, ((d, csf, pw), log_thr, std) in enumerate(zip(cases, log_threshold, log_std)):
         outside = [name for name, ok in (
             ("configuration", CONFIGURATIONS[configuration] in trained["families"]),
-            ("diameter", trained["d_um"][0] <= d <= trained["d_um"][1]),
             ("pulse width", windows.PW_MS[0] <= pw <= windows.PW_MS[1])) if not ok]
-        rows.append(dict(diameter_um=d, csf_thickness_mm=csf, pulse_width_ms=pw,
-                         threshold_ma=float(f"{10 ** log_thr:.4g}"),
-                         ensemble_spread_pct=round(float(100 * (10 ** std - 1)), 2),
-                         outside_trained_range=outside))
-    return dict(configuration=configuration,
+        row = dict(diameter_um=d, csf_thickness_mm=csf, pulse_width_ms=pw,
+                   threshold_ma=float(f"{10 ** log_thr:.4g}"),
+                   ensemble_spread_pct=round(float(100 * (10 ** std - 1)), 2),
+                   outside_trained_range=outside)
+        if sign > 0 and grid[0] - 1e-9 <= pw <= grid[-1] + 1e-9:
+            factor = float(np.interp(np.log(pw), np.log(grid), second_phase[:, k]))
+            row["biphasic_threshold_ma"] = float(f"{factor * 10 ** log_thr:.4g}")
+        rows.append(row)
+    error = json.loads((ROOT / "mrg" / "results" / "surrogate.json").read_text())["sets"]
+    return dict(configuration=configuration, fiber_model="MRG",
                 fiber_site=dict(depth_below_cord_surface_mm=round(float(field.site_depth[site]), 2),
                                 from_midline_mm=round(float(field.site_x[site]), 2),
                                 from_lead_axis_mm={str(csf): round(float(field.distance(site, csf)), 2)
                                                    for csf in sorted(set(csf for _, csf, _ in cases))}),
                 polarity="anodic" if sign < 0 else "cathodic", thresholds=rows,
-                note="ensemble_spread_pct is the disagreement between the five networks, not a calibrated error. "
-                     "Median error against NEURON on finite-element fields was 0.12% inside the trained range, "
-                     "0.35% for the guarded cathode and 0.13% for diameters of 12-16 um.",
+                note="threshold_ma is for one cathodic (or anodic) phase. biphasic_threshold_ma multiplies it by "
+                     "the measured effect of an equal second phase after 30 us, given for pulse widths of 0.09 "
+                     "to 0.3 ms. ensemble_spread_pct is the disagreement between the five networks, not a "
+                     "calibrated error. Median error against NEURON was "
+                     f"{error['test']['with_diameter']['median_pct']:.2f}% inside the trained range and "
+                     f"{error['unseen_configuration']['with_diameter']['median_pct']:.2f}% for the guarded "
+                     "cathode, which the network never saw.",
                 caveat=CAVEAT)

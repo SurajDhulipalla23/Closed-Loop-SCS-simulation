@@ -15,7 +15,7 @@ those five are consistent with four published numbers (Brucker-Hahn et al.
 2023, twelve patients measured in both postures): the median ECAP threshold
 and growth rate when seated, and how much each changed on lying down.
 
-Every combination on a grid is scored, 1.1 million of them. That is only
+Every combination on a grid is scored, 1.4 million of them. That is only
 possible because nothing in the loop runs NEURON:
 
 - thresholds of the 1,410 simulated fibers come from the surrogate, for every
@@ -31,8 +31,18 @@ At that size only a few percent of the fibers are firing: a handful of the
 1,410 simulated ones. So each simulated fiber is resolved into 64 sub-fibers
 with their own surrogate thresholds, 90,240 in all (EcapPlant.with_cells).
 
+The pulse is the patients': biphasic. The surrogate knows the cathodic phase
+only, so every threshold is multiplied by the effect of the second phase as
+measured in NEURON (validation/pulse_shape.py); --pulse cathodic leaves it
+out.
+
 Two things are then predicted and compared with data the fit never saw: the
 chronaxie and rheobase of the ECAP threshold.
+
+The recordings do not bound the number of fibers, only a combination of the
+number and the diameter mix. Histology does (data/dorsal_column_histology.json),
+so every result is also given with the population restricted to the range
+two published readings of the histology span ("with_anatomy").
 
 Needs the fast simulator for the wide population (validation/population.py
 --build) and the fields at the finer positions (fem/build.py --dense). With
@@ -64,10 +74,10 @@ PW_GRID = np.array([0.09, 0.10, 0.12, 0.15, 0.20, 0.30])        # [ms]
 PW_RECORDED = (0.10, 0.20)                                       # posture recordings used 100 to 200 us
 DCSF_GRID = np.round(np.arange(1.5, 5.001, 0.1), 2)             # [mm]
 STEEPNESS = np.round(np.linspace(0.0, 1.0, 11), 2)              # e-folds of fiber number lost per um of diameter
-N_GRID = np.geomspace(3_000, 300_000, 41)                        # fibers of 6 to 15.9 um in the dorsal half
+N_GRID = np.geomspace(3_000, 1_000_000, 51)                      # fibers of 6 to 15.9 um in the dorsal half
 N_UNIT = 30_000                                                  # the count the stored waveforms are scaled to
-CURVE_POINTS = 240
-FIT_POINTS = 60
+CURVE_POINTS = 600
+FIT_POINTS = 240
 
 
 # --- what the patients tell us -----------------------------------------------
@@ -100,6 +110,53 @@ def targets(reference):
         "ecap_threshold_change": change("ecap_threshold_lower_pct", -1),
         "growth_rate_change": change("growth_rate_higher_pct", +1),
     }
+
+
+# --- what histology tells us ---------------------------------------------------
+
+HISTOLOGY = HERE / "data" / "dorsal_column_histology.json"
+
+
+def anatomy():
+    """The fiber population according to histology, in this model's terms:
+    how steeply fiber numbers fall with diameter [e-folds per um] and how
+    many fibers of 6 to 15.9 um the modelled part of the cord holds, for each
+    of the two published readings of the one histological study.
+
+    The steepness is the slope of log count against diameter over the groups
+    from about 7 um up. The count is the density of those groups, continued
+    down to 6 um along that slope, times the white-matter area the simulated
+    sites stand for. The density was measured in the superficial dorsal
+    columns; like the published models, this applies it to all of it."""
+    from fem import fields, geometry
+    data = json.loads(HISTOLOGY.read_text())
+    area_mm2 = 2 * fields.load(fields.DORSAL_HALF_PATH).n_sites * geometry.SITE_STEP ** 2      # both sides
+    out = {}
+    for name, row in data["readings"].items():
+        d = np.array(row["diameter_um"])
+        share = np.array(row.get("count", row.get("share_pct")), float)
+        share = share / share.sum() if "count" in row else share / 100           # of all fibers
+        fit = slice(1, len(d) - 1 if row["last_group_holds_all_larger"] else len(d))
+        steepness = -np.polyfit(d[fit], np.log(share[fit]), 1)[0]
+        lower_edge = 0.5 * (d[0] + d[1])                                          # of the second group
+        density = share[1:].sum() * data["density_all_fibers_per_1000_um2"] * np.exp(steepness * (lower_edge - 6.0))
+        out[name] = dict(steepness_per_um=float(steepness), fibers=float(density * 1e3 * area_mm2),
+                         density_6_um_up_per_mm2=float(density * 1e3), area_mm2=float(area_mm2))
+    return out
+
+
+def anatomical_prior():
+    """Prior weight of every (steepness, fiber count) on the grid: 1 inside
+    the range the two readings of the histology span, 0 outside. The edges
+    are rounded outward to the grid."""
+    readings = anatomy().values()
+    steep = sorted(r["steepness_per_um"] for r in readings)
+    count = sorted(r["fibers"] for r in readings)
+    step = STEEPNESS[1] - STEEPNESS[0]
+    in_steep = (STEEPNESS >= steep[0] - step) & (STEEPNESS <= steep[1] + step)
+    ratio = N_GRID[1] / N_GRID[0]
+    in_count = (N_GRID >= count[0] / ratio) & (N_GRID <= count[1] * ratio)
+    return in_steep[:, None] * in_count[None, :] * 1.0
 
 
 # --- the dense population ----------------------------------------------------
@@ -159,9 +216,23 @@ def threshold_tables(model, contacts=None):
 _state = {}
 
 
-def _init_curves(plant_path, tables, cells_path, site_x, site_depth, site, d_um):
+def biphasic_factor(model, d_um):
+    """Biphasic over cathodic-only threshold for each pulse width of PW_GRID
+    and each fiber, shape (pulse widths, fibers): measured with the full
+    fiber model on a sample (validation/pulse_shape.py) and interpolated over
+    diameter. The patients' pulses were biphasic; the surrogate was trained
+    on the cathodic phase alone."""
+    from validation import pulse_shape
+    part = json.loads(pulse_shape.out_path(model).read_text())["against_pulse_width"]
+    assert np.allclose(part["pulse_widths_ms"], PW_GRID)
+    diameters = [row["d_um"] for row in part["by_diameter"]]
+    ratio = np.array([row["ratio"] for row in part["by_diameter"]])          # (diameters, pulse widths)
+    return np.stack([np.interp(d_um, diameters, ratio[:, k]) for k in range(len(PW_GRID))])
+
+
+def _init_curves(plant_path, tables, cells_path, site_x, site_depth, site, d_um, factor):
     _state.update(plant=EcapPlant(plant_path), tables=tables, cells=np.load(cells_path, mmap_mode="r"),
-                  site_x=site_x, site_depth=site_depth, site=site, d_um=d_um)
+                  site_x=site_x, site_depth=site_depth, site=site, d_um=d_um, factor=factor)
 
 
 def _curves_task(task):
@@ -173,22 +244,27 @@ def _curves_task(task):
     scale = np.inf if steepness == 0 else 1 / steepness
     weights = population.weights(s["site_x"], s["site_depth"], s["site"], s["d_um"],
                                  density=lambda d: population.falling_density(d, scale))
-    plant = s["plant"].with_thresholds(s["tables"][i_pw]).with_cells(np.array(s["cells"][i_pw])).with_weights(weights)
+    factor = s["factor"][i_pw]
+    plant = (s["plant"].with_thresholds(s["tables"][i_pw] * factor[:, None])
+             .with_cells(np.array(s["cells"][i_pw]) * factor[:, None, None]).with_weights(weights))
     out = np.empty((len(DCSF_GRID), 3, CURVE_POINTS))
     for i, dcsf in enumerate(DCSF_GRID):
-        low = 0.5 * plant.thresholds(dcsf)[weights > 0].min()
+        # points crowd toward the first fiber's threshold: with many fibers the
+        # ECAP reaches the patients' ceiling within a few percent of it
+        low = 0.9 * plant.thresholds(dcsf)[weights > 0].min()
         top = plant.recruitment_current(0.6, dcsf)
-        current = low + (top - low) * (np.arange(1, CURVE_POINTS + 1) / CURVE_POINTS) ** 2
+        current = low + (top - low) * (np.arange(1, CURVE_POINTS + 1) / CURVE_POINTS) ** 3
         ecap, fraction = np.array([plant.ecap(c, dcsf) for c in current]).T
         out[i] = current, ecap, fraction
     return out
 
 
-def growth_curves(plant_path, tables, cells_path, field, site, d_um, workers):
+def growth_curves(plant_path, tables, cells_path, field, site, d_um, workers, factor=None):
     tasks = [(i, float(s)) for i in range(len(PW_GRID)) for s in STEEPNESS]
+    factor = np.ones((len(PW_GRID), len(d_um))) if factor is None else factor
     with mp.get_context("spawn").Pool(workers, initializer=_init_curves,
                                       initargs=(plant_path, tables, cells_path, field.site_x, field.site_depth,
-                                                site, d_um)) as pool:
+                                                site, d_um, factor)) as pool:
         parts = pool.map(_curves_task, tasks, chunksize=1)
     return np.stack(parts).reshape(len(PW_GRID), len(STEEPNESS), len(DCSF_GRID), 3, CURVE_POINTS)
 
@@ -224,11 +300,13 @@ def feature_tables(curves, ceiling_uv):
 
 # --- the posterior -----------------------------------------------------------
 
-def posterior(features, target):
+def posterior(features, target, population_prior=None):
     """Log likelihood of every (pulse width, steepness, seated CSF, lying CSF,
     fiber count) and its prior weight. Priors are flat: over pulse widths of
     100 to 200 us, over the steepness grid, over CSF thicknesses with lying
-    thinner than seated, and over the logarithm of the fiber count."""
+    thinner than seated, and over the logarithm of the fiber count.
+    population_prior, shape (steepness, fiber count), narrows the last two:
+    see anatomical_prior()."""
     recorded = np.flatnonzero((PW_GRID >= PW_RECORDED[0] - 1e-9) & (PW_GRID <= PW_RECORDED[1] + 1e-9))
     with np.errstate(divide="ignore", invalid="ignore"):          # nan where the ECAP never reaches the ceiling
         threshold, growth = np.log(features[recorded, ..., 0]), np.log(features[recorded, ..., 1])
@@ -248,6 +326,8 @@ def posterior(features, target):
     pw = PW_GRID[recorded]
     pw_weight = np.gradient(pw) if len(pw) > 1 else np.ones(1)
     prior = thinner * pw_weight[:, None, None, None, None] * np.ones_like(log_like)
+    if population_prior is not None:
+        prior = prior * population_prior[None, :, None, None, :]
     return recorded, log_like, prior / prior.sum(), terms
 
 
@@ -268,8 +348,8 @@ def strength_duration(features, i_steep, i_dcsf, i_n):
     return 1e3 * intercept / slope, slope
 
 
-def summarize(features, target, reference, draws=4000, seed=0):
-    recorded, log_like, prior, terms = posterior(features, target)
+def summarize(features, target, reference, draws=4000, seed=0, population_prior=None):
+    recorded, log_like, prior, terms = posterior(features, target, population_prior)
     weight = np.exp(log_like - log_like.max()) * prior
     weight /= weight.sum()
     shape = weight.shape
@@ -331,6 +411,8 @@ def summarize(features, target, reference, draws=4000, seed=0):
     # steepness and fiber count trade against each other; how strongly
     out["correlation_steepness_log_fibers"] = float(np.corrcoef(STEEPNESS[i_steep], np.log(N_GRID[i_n]))[0, 1])
     out["joint_csf"] = weight.sum(axis=(0, 1, 4)).tolist()                   # [seated, lying]
+    # what the data say about the population alone: the best log likelihood at each (steepness, fiber count)
+    out["population_profile"] = np.where(prior > 0, log_like, -np.inf).max(axis=(0, 2, 3)).tolist()
     return out
 
 
@@ -410,7 +492,7 @@ def plot_fit(results, out):
     for side in ("top", "right", "left"):
         ax.spines[side].set_visible(False)
     ax.spines["bottom"].set_color(GRID)
-    ax.set_title("Both fiber models can be fitted to the posture data; the pulse-width response tells them apart"
+    ax.set_title("Both fiber models can be fitted to the posture data; on pulse width, MRG is closer and neither is right"
                  if len(results) > 1 else "Fit and predictions of the calibrated model",
                  loc="left", color=INK, fontsize=11, pad=10)
     fig.tight_layout()
@@ -471,11 +553,61 @@ def plot_parameters(results, out):
     plt.close(fig)
 
 
+def plot_population(result, out):
+    """How well the recordings can be fitted at each fiber population, with
+    what histology says about it."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import LinearSegmentedColormap
+
+    profile = np.array(result["population_profile"])               # (steepness, fiber count)
+    drop = np.clip(profile.max() - profile, 0, 8)                  # log likelihood below the best fit
+    fig, ax = plt.subplots(figsize=(8.4, 4.6))
+    cmap = LinearSegmentedColormap.from_list("fit", [BLUE, "#a9cdf5", "#f4f8fd"])
+    step = STEEPNESS[1] - STEEPNESS[0]
+    ratio = np.sqrt(N_GRID[1] / N_GRID[0])
+    mesh = ax.pcolormesh(np.append(N_GRID / ratio, N_GRID[-1] * ratio) / 1e3,
+                         np.append(STEEPNESS - step / 2, STEEPNESS[-1] + step / 2), drop, cmap=cmap, vmin=0, vmax=8)
+    prior = anatomical_prior()
+    counts, steeps = N_GRID[prior.any(axis=0)], STEEPNESS[prior.any(axis=1)]
+    box = [counts[0] / ratio / 1e3, counts[-1] * ratio / 1e3, steeps[0] - step / 2, steeps[-1] + step / 2]
+    ax.plot([box[0], box[1], box[1], box[0], box[0]], [box[2], box[2], box[3], box[3], box[2]], color=INK, lw=1.5)
+    ax.text(box[0] * 0.92, box[3] - 0.02, "range the histology allows", ha="right", va="top", color=INK, fontsize=9)
+    ax.text(box[0] * 0.92, box[3] - 0.09, "(two readings of it, orange)", ha="right", va="top", color=MUTED, fontsize=8.5)
+    labels = {"zander_2020": "Zander et al. 2020", "lee_2011": "Lee et al. 2011"}
+    for name, row in result["anatomy"].items():
+        ax.plot(row["fibers"] / 1e3, row["steepness_per_um"], "o", color=ORANGE, ms=8, mec="white", mew=1.5)
+        ax.text(row["fibers"] / 1e3 * 1.1, row["steepness_per_um"], labels[name], color=INK, fontsize=8.5,
+                ha="left", va="center")
+    ax.set_xscale("log")
+    ax.set_xticks([3, 10, 30, 100, 300, 1000])
+    ax.set_xticklabels(["3", "10", "30", "100", "300", "1,000"])
+    ax.minorticks_off()
+    ax.set_xlabel("Fibers of 6 to 15.9 µm in the dorsal half of the cord (thousands)", color=MUTED, fontsize=9)
+    ax.set_ylabel("Fall in fiber number with diameter (e-folds per µm)", color=MUTED, fontsize=9)
+    ax.tick_params(colors=MUTED, length=0, labelsize=8.5)
+    for side in ax.spines.values():
+        side.set_visible(False)
+    bar = fig.colorbar(mesh, ax=ax, pad=0.02, ticks=[0, 2, 4, 6, 8])
+    bar.ax.set_yticklabels(["best fit", "2", "4", "6", "8 or more"])
+    bar.set_label("log likelihood below the best fit", color=MUTED, fontsize=9)
+    bar.ax.tick_params(colors=MUTED, length=0, labelsize=8.5)
+    bar.outline.set_visible(False)
+    ax.set_title("The recordings fix a combination of fiber count and diameter mix; histology supplies the rest",
+                 loc="left", color=INK, fontsize=11, pad=10)
+    fig.tight_layout()
+    fig.savefig(out, dpi=200, facecolor="white")
+    plt.close(fig)
+
+
 def plot():
     results = _load_results()
     plot_fit(results, RESULTS / "calibration.png")
     plot_parameters(results, RESULTS / "calibration_parameters.png")
-    print(f"wrote calibration.png and calibration_parameters.png for {', '.join(results)}")
+    if "mrg" in results:
+        plot_population(results["mrg"], RESULTS / "calibration_population.png")
+    print(f"wrote calibration.png, calibration_parameters.png and calibration_population.png for {', '.join(results)}")
 
 
 def main():
@@ -486,6 +618,8 @@ def main():
     parser.add_argument("--reuse", action="store_true",
                         help="reuse the growth curves of the last run, or the stored features")
     parser.add_argument("--plot", action="store_true", help="only draw the figures")
+    parser.add_argument("--pulse", choices=("biphasic", "cathodic"), default="biphasic",
+                        help="the patients' pulse shape (default), or the cathodic phase alone")
     args = parser.parse_args()
     if args.plot:
         return plot()
@@ -505,21 +639,33 @@ def main():
     elif args.reuse and features_path.exists():
         features = np.load(features_path)["features"].astype(float)
     else:
-        field, d_um, site, tables = threshold_tables(args.model, contacts)
-        print(f"{tables.size:,} surrogate thresholds in {time.perf_counter() - start:.0f} s", flush=True)
         cells_path = HERE / "data" / f"calibration_cells_{tag}.npy"               # 35 MB, not kept in git
-        cells = cell_thresholds(args.model, tables, contacts=contacts)
-        np.save(cells_path, cells)
-        print(f"{cells[0].size:,} more for the sub-fibers, {time.perf_counter() - start:.0f} s", flush=True)
-        curves = growth_curves(plant_path, tables, cells_path, field, site, d_um, args.workers)
+        tables_path = HERE / "data" / f"calibration_tables_{tag}.npy"
+        if tables_path.exists():                                                  # surrogate thresholds of an earlier run
+            field, (d_um, _, site) = study.fiber_model(args.model)
+            tables = np.load(tables_path)
+        else:
+            field, d_um, site, tables = threshold_tables(args.model, contacts)
+            np.save(tables_path, tables)
+            print(f"{tables.size:,} surrogate thresholds in {time.perf_counter() - start:.0f} s", flush=True)
+        if not cells_path.exists():
+            cells = cell_thresholds(args.model, tables, contacts=contacts)
+            np.save(cells_path, cells)
+            print(f"{cells[0].size:,} more for the sub-fibers, {time.perf_counter() - start:.0f} s", flush=True)
+        factor = biphasic_factor(args.model, d_um) if args.pulse == "biphasic" else None
+        curves = growth_curves(plant_path, tables, cells_path, field, site, d_um, args.workers, factor)
         np.savez_compressed(cache, curves=curves.astype(np.float32))
         print(f"{np.prod(curves.shape[:3]):,} growth curves in {time.perf_counter() - start:.0f} s", flush=True)
     if features is None:
         features = feature_tables(curves, ceiling)
         np.savez_compressed(features_path, features=features.astype(np.float32), ceiling_uv=ceiling,
-                            pw_ms=PW_GRID, steepness=STEEPNESS, dcsf_mm=DCSF_GRID, fibers=N_GRID)
+                            pw_ms=PW_GRID, steepness=STEEPNESS, dcsf_mm=DCSF_GRID, fibers=N_GRID, pulse=args.pulse)
+    pulse = str(np.load(features_path)["pulse"])
     target = targets(reference)
     result = summarize(features, target, reference)
+    result["pulse"] = pulse
+    result["anatomy"] = anatomy()
+    result["with_anatomy"] = summarize(features, target, reference, population_prior=anatomical_prior())
     result["ecap_at_discomfort_uv"] = ceiling
     result["fiber_model"], result["configuration"] = args.model, args.configuration
     result["combinations_scored"] = int(np.prod([len(PW_GRID[(PW_GRID >= 0.1 - 1e-9) & (PW_GRID <= 0.2 + 1e-9)]),

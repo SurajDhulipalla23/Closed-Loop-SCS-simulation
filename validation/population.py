@@ -60,6 +60,7 @@ TEMPLATE_POSTURES = np.arange(1.5, 5.01, 0.5)       # dorsal CSF thickness [mm] 
 POSTURES = (2.0, 3.2, 4.4)
 BLOCK = dict(half_width=1.0, depth=1.8)             # the block of sites the repository used so far
 HALVING_UM = (8.0, 4.0, 2.0)                        # fiber numbers halve every so many um of diameter
+HISTOLOGY_LABELS = {"zander_2020": "Zander et al. 2020", "lee_2011": "Lee et al. 2011"}
 CHECK_CASES = 600
 
 
@@ -156,6 +157,11 @@ def populations():
         HALF_WIDE: weigh(),
     }
     density = {f"numbers halve every {um:g} µm": weigh(density=halving(um)) for um in HALVING_UM}
+    # the two published readings of the histology (validation/data/dorsal_column_histology.json)
+    from validation import calibrate
+    for name, row in calibrate.anatomy().items():
+        scale = 1 / row["steepness_per_um"]
+        density[f"histology, {HISTOLOGY_LABELS[name]}"] = weigh(density=lambda d, scale=scale: population.falling_density(d, scale))
     return main, density
 
 

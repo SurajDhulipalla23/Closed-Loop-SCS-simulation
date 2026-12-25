@@ -90,6 +90,18 @@ class EcapPlant:
         # threshold.
         self.cells = None
         self._cell_cache = (None, None)
+        # Fiber count relative to the one the stored waveforms are scaled to
+        # (with_fibers): the ECAP is proportional to it.
+        self.gain = float(stored("gain", 1.0))
+        if "weights" in data.files:
+            self.weights = data["weights"]
+        if "cells" in data.files:
+            self.cells = data["cells"]
+        # Thresholds at other pulse widths (at_pulse_width), shape (pulse
+        # widths, fibers, threshold grid), if the file has them.
+        self.pulse_width = float(stored("pulse_width_ms", PW_MS))
+        self.pulse_widths = stored("pulse_widths_ms", None)
+        self._thresholds_by_pw = stored("thresholds_by_pw_ma", None)
 
     def with_thresholds(self, thresholds_ma):
         """A copy of this plant with other thresholds [mA], shape (fibers,
@@ -131,8 +143,7 @@ class EcapPlant:
         if self._cell_cache[0] != distance_mm:
             j, f = _interp_weights(self.threshold_grid, self._fiber_distances(distance_mm))
             f = f[:, None]
-            self._cell_cache = (distance_mm, np.sort((1 - f) * self.cells[self._rows, j]
-                                                     + f * self.cells[self._rows, j + 1], axis=1))
+            self._cell_cache = (distance_mm, (1 - f) * self.cells[self._rows, j] + f * self.cells[self._rows, j + 1])
         sub = self._cell_cache[1]
         return (sub <= current_ma).sum(axis=1) / sub.shape[1]
 
@@ -146,6 +157,36 @@ class EcapPlant:
             raise ValueError("need one non-negative weight per fiber, not all zero")
         other = copy.copy(self)
         other.weights = weights * (self.n_fibers / weights.sum())
+        return other
+
+    def at_pulse_width(self, pw_ms):
+        """A copy of this plant at another pulse width [ms]. Thresholds are
+        interpolated between the stored pulse widths (log-log); sub-fibers
+        scale with their fiber. The stored waveforms are kept: once a fiber
+        fires, its action potential does not depend on the pulse."""
+        import copy
+        if self._thresholds_by_pw is None:
+            raise ValueError("this simulator was stored for one pulse width only")
+        grid = np.asarray(self.pulse_widths, float)
+        if not grid[0] - 1e-9 <= pw_ms <= grid[-1] + 1e-9:
+            raise ValueError(f"pulse width must be between {grid[0]} and {grid[-1]} ms")
+        j = int(np.clip(np.searchsorted(grid, pw_ms) - 1, 0, len(grid) - 2))
+        f = (np.log(pw_ms) - np.log(grid[j])) / (np.log(grid[j + 1]) - np.log(grid[j]))
+        table = np.log(self._thresholds_by_pw)
+        thresholds = np.exp((1 - f) * table[j] + f * table[j + 1])
+        other = copy.copy(self)
+        if self.cells is not None:
+            other.cells = (self.cells * (thresholds / self.thresholds_ma)[..., None]).astype(np.float32)
+            other._cell_cache = (None, None)
+        other.thresholds_ma, other.pulse_width = thresholds, float(pw_ms)
+        return other
+
+    def with_fibers(self, gain):
+        """A copy of this plant standing for `gain` times as many fibers.
+        Every fiber's contribution adds, so the ECAP is multiplied by gain."""
+        import copy
+        other = copy.copy(self)
+        other.gain = float(gain)
         return other
 
     def recruitment_current(self, fraction, distance_mm):
@@ -201,7 +242,7 @@ class EcapPlant:
         src = np.clip(self._samples[None, :] - whole[:, None], 0, len(self.t) - 1)
         earlier = np.clip(src - 1, 0, len(self.t) - 1)
         waves = (1 - part) * np.take_along_axis(waves, src, axis=1) + part * np.take_along_axis(waves, earlier, axis=1)
-        return share[fired] @ waves, float(share[fired].sum()) / self.n_fibers
+        return self.gain * (share[fired] @ waves), float(share[fired].sum()) / self.n_fibers
 
     def ecap(self, current_ma, distance_mm):
         """N1-P2 amplitude [uV] and the fraction of fibers recruited."""

@@ -176,8 +176,9 @@ Only the `fem.build` commands need gmsh, scikit-fem and pyamg.
 - **The default fiber block is small and evenly populated:** 2 mm wide
   (mirrored), 1.8 mm deep. The published model spreads fibers over the whole
   dorsal half of the cord, and that matters: see
-  [validation/](../validation/README.md#the-fiber-population). The closed-loop
-  results in [control/](../control/README.md) still use the block.
+  [validation/](../validation/README.md#the-fiber-population). The calibrated
+  closed-loop results in [control/](../control/README.md#on-the-calibrated-model)
+  use the whole dorsal half.
 - **Quasi-static and resistive:** no capacitance, no frequency dependence.
 - **Posture changes only the CSF thickness.** The cord does not rotate or
   change shape.

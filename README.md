@@ -14,10 +14,11 @@ current to hold it at a target. This repository contains:
   between the lead and the cord;
 - a **neural surrogate** that predicts fiber activation thresholds about 3,000
   times faster than the NEURON simulation it was trained on;
-- a **closed-loop controller** that holds the ECAP at a target through posture
-  changes, run against a fast simulator built from the other two;
 - a **calibration to published patient recordings** that the surrogate makes
-  possible, and a held-out test that separates two fiber models.
+  possible, with a held-out test that neither of two fiber models passes and
+  one comes much closer to;
+- a **closed-loop controller** that holds the ECAP at a target through posture
+  changes, run against a fast simulator at the calibrated parameters.
 
 | Component | Status |
 |---|---|
@@ -28,7 +29,7 @@ current to hold it at a target. This repository contains:
 | Closed-loop controller (`control/`) | Working in simulation, tested in CI |
 | MCP server (`scs_mcp/`) | Working, tested in CI |
 | MRG fiber model (`mrg/`) | Working, checked for velocity, spike shape and time step, tested in CI; not checked against the original code |
-| Comparison with human recordings (`validation/`) | Against published summary statistics from one study. Calibrated to the posture data, the model with the MRG fiber predicts the pulse-width response it was not fitted to; the growth-rate change with posture is still overstated when not fitted |
+| Comparison with human recordings (`validation/`) | Against published summary statistics from one study. Calibrated, the model fits the posture data and puts the cord's movement at about 2 mm. Its pulse-width response, which was not fitted, is twice too slow with the MRG fiber and ten times too fast with the Sweeney fiber |
 
 ## Results
 
@@ -100,76 +101,47 @@ error against NEURON on four held-out test sets:
 Method, figures, baselines and limitations are in
 [surrogate/README.md](surrogate/README.md).
 
-### Closing the loop
-
-A controller adjusts the current after every pulse to hold the ECAP at its
-target. Over a 60-second scenario in which the patient lies down, gets up,
-coughs and walks:
-
-| | Fixed current | Closed loop |
-|---|---|---|
-| Pulses within ±20% of the target ECAP | 62% | 99% |
-| Pulses above 150% of the target | 28% | 0.1% |
-| RMS ECAP error | 104% | 7.5% |
-
-![Lead distance, stimulus current, ECAP and recruitment with and without feedback](control/results/closed_loop.png)
-
-- The full model takes about six minutes per pulse, so the controller runs
-  against a fast simulator built from the surrogate and stored single-fiber
-  waveforms. It matches the full model's ECAP within 5% at five operating
-  points.
-- The controller changes the current by a percentage, not by a fixed amount.
-  The ECAP grows about five times more steeply per mA when the cord is close,
-  but almost equally per percentage change in current, so one gain suits every
-  posture.
-- Holding the ECAP constant does not hold recruitment constant: with the cord
-  close the controller reaches the target with about 15% of fibers, against 59%
-  at baseline. The model overstates the size of this effect (see below).
-- On a simulator built from the finite-element fields the result holds: 70% of
-  pulses in the window with fixed current, 98% with feedback. The advantage of
-  percentage steps over fixed steps is smaller there.
-- An Inceptiv-style rule, which acts on ECAP thresholds instead of holding a
-  target, is modelled on the same simulator. Programmed just below perception,
-  as that device usually is, fixed current drives the ECAP above the
-  discomfort level on 25% of pulses and the threshold rule on one pulse in
-  3,000. Programmed
-  above perception, holding a target keeps the ECAP steadier (99% of pulses in
-  the window against 91%). The rule's structure is published; its step sizes
-  are not, and are assumptions here.
-
-This is a simulation on a synthetic posture scenario. Details, the comparison
-with a simpler controller and the limitations are in
-[control/README.md](control/README.md).
-
 ### Against human recordings
 
 The model was compared with ECAP growth curves from spinal cord stimulation
 patients, seated and supine, published by Brucker-Hahn et al. (*J Neural Eng*
 2023), in stages that each change one thing.
 
-**1. Calibrated to the patients, the model predicts data it was not fitted
-to, with the right fiber.** Five things are unknown for the patients (the
-thickness of the fluid layer in each posture, how many fibers there are and
-of what sizes, the pulse width). All 1.1 million combinations on a grid were
-scored against four published numbers. That takes 1.6 million fiber
-thresholds: 64 days of NEURON for the MRG fiber, 11 minutes with the
-surrogate.
+**1. Calibrated to the patients, the model fits the posture data and says
+how far the cord moves. It does not predict the pulse-width response.** Five
+things are unknown for the patients (the thickness of the fluid layer in
+each posture, how many fibers there are and of what sizes, the pulse width).
+All 1.4 million combinations on a grid were scored against four published
+numbers, with the patients' electrodes and biphasic pulse. That takes 1.6
+million fiber thresholds: 64 days of NEURON for the MRG fiber, 11 minutes
+with the surrogate.
 
 ![Model over patients for four fitted numbers and two predicted ones, for both fiber models](validation/results/calibration.png)
 
 | | Patients | Sweeney fiber | MRG fiber |
 |---|---|---|---|
-| Fitted: four posture numbers | | all within 1.1 standard errors | all within 1.3 |
-| Predicted: chronaxie | 258 µs | 23 µs | 363 µs |
-| Predicted: rheobase | 1.6 mA | 4.0 mA | 1.0 mA |
-| Inferred: thinning of the fluid layer on lying down | | 1.7 mm (1.5 to 1.9) | 2.2 mm (1.8 to 2.5) |
+| Fitted: four posture numbers | | all within 1.8 standard errors | all within 1.2 |
+| Inferred: thinning of the fluid layer on lying down | | 1.7 mm (1.4 to 1.9) | 2.2 mm (1.8 to 2.5) |
+| Predicted: chronaxie | 258 µs | 23 µs | 552 µs |
+| Predicted: rheobase | 1.6 mA | 4.0 mA | 0.8 mA |
 
-- **Posture data alone cannot tell the two fiber models apart.** Both fit.
-- **The pulse-width response can.** The MRG fiber's predictions are within
-  1.5 standard errors of the patients' medians; the Sweeney fiber's are 9
-  and 3 away.
-- **The data pin down how far the cord moves,** about 2 mm, and leave the
-  fiber count and the pulse width open.
+- **The data pin down how far the cord moves:** about 2 mm, whichever fiber
+  model, pulse shape or fiber population is used.
+- **Neither fiber model predicts the pulse-width response.** The MRG fiber
+  is twice too slow and inside the patients' range; the Sweeney fiber is
+  eleven times too fast and outside it. The published model, also MRG-based,
+  is at 669 µs.
+- **The pulse shape decides that test.** With a single cathodic phase the
+  MRG prediction was 363 µs and looked like agreement. The patients' pulse
+  has a second phase, which raises MRG thresholds by 6% to 18% depending on
+  pulse width and does nothing to the Sweeney fiber.
+- **The recordings cannot count the fibers; histology can.** Acceptable fits
+  exist from 20,000 fibers to 800,000, because only the largest fibers fire
+  below the discomfort level. Two published readings of the one histological
+  study narrow that to 80,000 to 250,000, the model still fits, and the
+  posture data then favour the MRG fiber 13 to 1.
+
+![Best fit at each fiber count and diameter mix, with the range histology allows](validation/results/calibration_population.png)
 
 **2. Without fitting, the growth-rate change with posture is still too
 large, and the fiber population was most of the reason.**
@@ -191,25 +163,82 @@ large, and the fiber population was most of the reason.**
   near-identical fibers.
 - **The match at 212% was partly luck:** it used one cathode. With the
   guarded cathode the patients had, the excess returns, and the MRG fiber
-  removes about two thirds of it. What is left may be the unknown mix of
-  fiber diameters.
+  removes about two thirds of it.
+- **Two explanations for the rest were tested and ruled out.** The biphasic
+  pulse changes the rise by about 1%. The diameter mix from histology makes
+  it larger (367% to 402%), not smaller.
+- **The calibration puts this in proportion:** the model reproduces the
+  patients' 179% with the cord moving 2.0 to 2.2 mm. The 2.4 mm of this
+  table is the published model's assumption, not a measurement.
 
 This compares summary statistics from one paper, not raw recordings. The
 earlier stages (uniform medium, layered field), every check, and what is
 still open are in [validation/README.md](validation/README.md).
 
+### Closing the loop
+
+A controller adjusts the current after every pulse to hold the ECAP at its
+target. It was run on the calibrated model: the target is half the patients'
+median ECAP at discomfort, and the patient lies down, gets up, coughs and
+walks over 60 seconds.
+
+![CSF thickness, stimulus current, ECAP and recruitment with and without feedback, on the calibrated model](control/results/calibrated/closed_loop.png)
+
+| Calibrated model, 3,000 pulses | Fixed current | Closed loop |
+|---|---|---|
+| Pulses above the patients' discomfort-level ECAP | 30% | 0.2% |
+| Pulses within ±20% of the target ECAP | 28% | 77% |
+| RMS ECAP error | 1,103% | 21% |
+| The same over 200 draws from the calibration (90% interval) | 500% to 1,253% | 16% to 21% |
+
+- **Lying down at a fixed current takes the ECAP from 10 µV to over
+  200 µV,** ten times the discomfort level. The loop cuts the current from
+  4.2 to 1.3 mA and holds the target.
+- **The conclusion survives the calibration's uncertainty.** Over 200
+  parameter sets drawn from the posterior, fixed current is above the
+  discomfort level on 28% to 31% of pulses and the closed loop on 0% to
+  0.2% (90% intervals).
+- **On the patients' scale the loop is limited by measurement noise.** ECAPs
+  are a few microvolts, so an assumed 2 µV of noise per pulse is a fifth of
+  the target. Without noise the error is 16%; with 5 µV it is 36% and the
+  best gain falls from 1.3 to 0.3.
+- **The controller changes the current by a percentage, not by a fixed
+  amount.** Across postures the ECAP's growth per mA varies 6-fold, its
+  growth per percentage change 1.5-fold, so one gain suits every posture.
+- **The full model is too slow for this.** An MRG run of all fibers takes
+  about an hour per pulse on eight cores, so the controller runs against a fast simulator
+  built from the surrogate and stored single-fiber waveforms. Before the
+  calibration's fiber numbers and pulse-shape factor are applied, it matches
+  the full model's ECAP within 1.3% at two operating points.
+
+The controller was developed on two earlier models, where the same scenario
+gives 62% of pulses in the window with fixed current and 99% with feedback
+(uniform medium), and 70% and 98% (first finite-element simulator). Those
+used ECAPs of 100 µV and more, where noise does not limit the loop.
+
+An Inceptiv-style rule, which acts on ECAP thresholds instead of holding a
+target, is modelled on the earlier finite-element simulator. Programmed just
+below perception, as that device usually is, fixed current drives the ECAP
+above the discomfort level on 25% of pulses and the threshold rule on one
+pulse in 3,000. The rule's structure is published; its step sizes are not,
+and are assumptions here.
+
+This is a simulation on a synthetic posture scenario. Details, the comparison
+with a simpler controller and the limitations are in
+[control/README.md](control/README.md).
+
 ### Use it from an assistant
 
-`scs_mcp/` wraps the simulator, the surrogate and the controllers as an
-[MCP](https://modelcontextprotocol.io) server with six tools, so an assistant
-such as Claude can run sweeps, find the current for a target ECAP or
-recruitment, and test a controller by calling the model. It runs on the
-finite-element simulator, with posture given as the thickness of the fluid
-layer. For example, asked for a 90 µV ECAP it proposes 14.3 mA at baseline and
-reports that the same current would give 142 µV if the fluid layer thinned by
-0.5 mm. Setup and the
-tool list are in [scs_mcp/README.md](scs_mcp/README.md). It is a research
-simulation, not a tool for programming a real stimulator.
+`scs_mcp/` wraps the calibrated simulator, the MRG surrogate and the
+controllers as an [MCP](https://modelcontextprotocol.io) server with six
+tools, so an assistant such as Claude can run sweeps, find the current for a
+target ECAP or recruitment, and test a controller by calling the model.
+Posture is given as the thickness of the fluid layer. For example, asked for
+a 10 µV ECAP it proposes 4.25 mA when seated, 88% of the current that
+reaches the discomfort level, and reports that the same current would give
+28 µV if the fluid layer thinned by 0.5 mm. Setup and the tool list are in
+[scs_mcp/README.md](scs_mcp/README.md). It is a research simulation, not a
+tool for programming a real stimulator.
 
 ## How the model works
 
@@ -241,17 +270,18 @@ simulation, not a tool for programming a real stimulator.
 ```bash
 pip install -r requirements.txt
 nrnivmodl                                              # compile sweeney.mod and axnode.mod
-pytest                                                 # 151 tests, about a minute
+pytest                                                 # 169 tests, about a minute and a half
 python nerve_3D.py --condition far --field analytic    # about 6 minutes
 python nerve_3D.py --condition near --field analytic --save ecap_near.png
 python nerve_3D.py --condition near --field fem --amp-ma -15   # layered field, about 6 minutes
 python -m surrogate.train --reuse                      # re-evaluate the saved surrogate
 python -m control.simulate                             # closed-loop experiment, about 2 minutes
 python -m control.simulate --model fem                 # the same on the finite-element simulator
+python -m control.simulate --model calibrated          # the same on the calibrated simulator, about 15 minutes
 python -m control.inceptiv                             # Inceptiv-style threshold rule, about 2 minutes
 python -m validation.compare_posture                   # comparison with human recordings, under a minute
 python -m validation.population                        # the same for four fiber populations, about a minute
-python -m validation.calibrate --model mrg --reuse     # calibration to the patients from cached curves
+python -m validation.calibrate --model mrg --reuse     # calibration to the patients from the stored table
 python -m scs_mcp                                      # MCP server over stdio (see scs_mcp/README.md)
 ```
 
@@ -272,8 +302,8 @@ in [fem/README.md](fem/README.md), [surrogate/README.md](surrogate/README.md),
 | `fiber_models.py` | Switch between the two fiber models |
 | `fem/` | Finite-element field model: solver, geometry, solved fields, retrained surrogate and write-up |
 | `surrogate/` | Surrogate code, dataset, trained ensemble, results and write-up |
-| `control/` | Fast ECAP simulator, controllers, posture scenario, results and write-up |
-| `validation/` | Comparison with published human ECAP recordings, the fiber-population test, the calibration, results and write-up |
+| `control/` | Fast ECAP simulators (including the calibrated one), controllers, posture scenario, results and write-up |
+| `validation/` | Comparison with published human ECAP recordings, the fiber-population test, the calibration, the pulse-shape test, the histology, results and write-up |
 | `scs_mcp/` | MCP server exposing the model as tools for an assistant |
 | `tests/` | Physics checks for the model; tests for the field solver, surrogate, controller, comparison and MCP server |
 | `515Project.mph` | COMSOL model of the lower thoracic spinal cord and lead |
@@ -296,30 +326,33 @@ in [fem/README.md](fem/README.md), [surrogate/README.md](surrogate/README.md),
 - **The finite-element anatomy is schematic** and its tissue conductivities
   were not checked against their sources. See [fem/README.md](fem/README.md).
 - **The controller is tested in simulation only,** on a synthetic posture
-  scenario with idealized ECAP measurements. It is not the Evoke's algorithm,
-  and the threshold rule is not the Inceptiv's: only that rule's structure is
-  published.
-- **The closed-loop results use the earlier model.** The controller
-  headline numbers are from the uniform medium, with the finite-element
-  version alongside; both use the small block of Sweeney fibers. The wide
-  population, the MRG fiber and the calibration are used only in the
-  comparison with patients, and the MCP server runs on the finite-element
-  simulator with Sweeney fibers. In those earlier models thresholds are off
-  (about half the patients' in the uniform medium, 2 to 3 times theirs in
-  the finite-element block) and ECAPs are too large.
-- **The Sweeney fiber responds too quickly to pulse width** (chronaxie about
-  25 µs against 258 µs in patients). Its parameters match the reference
-  implementation in Duke's `dendra-models`; the limitation is the model's.
-  The MRG fiber fixes it (363 µs) and was not checked number for number
+  scenario with idealized ECAP measurements and an assumed noise level. It
+  is not the Evoke's algorithm, and the threshold rule is not the
+  Inceptiv's: only that rule's structure is published. The threshold-rule
+  experiment still runs on the earlier finite-element simulator.
+- **Three generations of model.** The first results (the two postures, the
+  surrogate's test sets, the first controller table) use a uniform medium
+  and a small block of Sweeney fibers, where thresholds are about half the
+  patients' and ECAPs far too large. The calibrated model supersedes them
+  for anything on the patients' scale; they are kept because the surrogate
+  and the controller design were developed on them.
+- **The pulse-width response is not reproduced.** Chronaxie of the ECAP
+  threshold: 23 µs with the Sweeney fiber, 552 µs with MRG, 258 µs in
+  patients. The Sweeney parameters match the reference implementation in
+  Duke's `dendra-models`; the MRG fiber was not checked number for number
   against its original code.
 - **The growth-rate change with posture is overstated unless fitted:** 272%
-  in the best version against 179% in patients. See
-  [validation/README.md](validation/README.md#what-is-still-open).
+  to 402% depending on the fiber population, against 232% in the published
+  model for the same movement. See
+  [validation/README.md](validation/README.md#the-growth-rate-rise-without-fitting).
 - **The calibration fits four numbers with five unknowns,** so the fit is
-  not the evidence; the held-out pulse-width response is. All numbers are
-  medians from one study.
-- **One pulse shape.** Monophasic and rectangular; clinical pulses are
-  biphasic or triphasic.
+  not the evidence. All numbers are medians from one study, and the
+  calibrated model is fitted only up to the discomfort level.
+- **The fiber count rests on second-hand histology:** two modelling papers'
+  readings of one study, which differ threefold. The primary paper was not
+  read.
+- **The second phase of the pulse is a measured factor,** not simulated for
+  every fiber, and the surrogates know the cathodic phase only.
 
 ## Background
 

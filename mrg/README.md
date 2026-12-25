@@ -73,8 +73,25 @@ finite-element field:
 
 The MRG fiber is about twice as excitable and its response to pulse width is
 on the patients' scale instead of ten times too fast. These are single
-fibers; the chronaxie of the whole population's ECAP threshold is in
-[validation/](../validation/README.md#calibration-to-the-patients).
+fibers and a single cathodic phase.
+
+**The patients' pulse had a second, anodic phase 30 µs after the first, and
+on this fiber that matters** (`python -m validation.pulse_shape`, 60 fibers
+of 7 to 15 µm):
+
+| Pulse width per phase | 90 µs | 100 µs | 120 µs | 150 µs | 200 µs | 300 µs |
+|---|---|---|---|---|---|---|
+| Threshold with the second phase, MRG | +18% | +17% | +15% | +13% | +10% | +6% |
+| The same, Sweeney | no change at any pulse width, to the 0.3% resolution of the threshold search | | | | | |
+
+- **The second phase arrives while the MRG node is still charging** and
+  takes back part of what a short pulse did. Long pulses lose less.
+- **That lengthens the chronaxie from 456 to 759 µs** (median over those
+  fibers), which puts the calibrated model's ECAP chronaxie at 552 µs
+  against 258 µs in patients:
+  [validation/](../validation/README.md#calibration-to-the-patients).
+- **The Sweeney node has finished responding** by the time the second phase
+  starts, so its thresholds do not change.
 
 ## The surrogate, retrained
 
@@ -154,6 +171,9 @@ pytest tests/test_mrg.py
 - **Slower than the Sweeney fiber in NEURON:** 3.5 seconds of processor time
   per threshold against 1.0, and a full ECAP run takes correspondingly
   longer. That is what makes its surrogate worth having.
+- **Too slow with a biphasic pulse.** The chronaxie is about twice the
+  patients' median once the second phase is included, as in the published
+  model built on the same fiber (669 µs).
 - **A straight fiber with identical internodes.** No branching into the gray
   matter, no change of diameter along the fiber. Collaterals lower thresholds
   in the dorsal columns and are not modelled.
