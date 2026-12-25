@@ -24,6 +24,10 @@ jobs:
           python-version: "3.12"
           cache: pip
 
+      - name: Install system libraries for the mesher
+        # gmsh loads these even when it only meshes; without them its two tests are skipped
+        run: sudo apt-get update && sudo apt-get install -y libglu1-mesa libxcursor1 libxinerama1 libxft2
+
       - name: Install dependencies
         # the extra index gives the CPU-only PyTorch wheel where PyTorch is required
         run: |
@@ -38,3 +42,6 @@ jobs:
 
       - name: Run the ECAP model end to end
         run: python nerve_3D.py --condition far --field analytic --n-per-site 5 --no-plot
+
+      - name: Run the ECAP model on the finite-element field
+        run: python nerve_3D.py --condition near --field fem --amp-ma -15 --n-per-site 2 --no-plot

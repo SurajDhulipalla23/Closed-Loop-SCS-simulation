@@ -69,20 +69,30 @@ class EcapPlant:
         self.diameters = data["d_um"]
         self.n_fibers = len(self.diameters)
         self._rows = np.arange(self.n_fibers)
+        # The posture coordinate and its grids. A plant built from the
+        # finite-element fields (control/plant_fem.py) stores its own: there
+        # the coordinate is the dorsal CSF thickness.
+        stored = lambda key, default: data[key] if key in data.files else default
+        self.threshold_grid = stored("threshold_grid", THRESHOLD_GRID_MM)
+        self.template_grid = stored("template_grid", TEMPLATE_GRID_MM)
+        self.delay_grid = stored("delay_grid", DELAY_GRID_MM)
+        self.posture_range = tuple(float(v) for v in stored("posture_range", DISTANCE_RANGE_MM))
+        self.baseline = float(stored("baseline", BASELINE_MM))
+        self.max_current = float(stored("max_current", 30.0))
 
     def _fiber_distances(self, distance_mm):
-        return np.clip(distance_mm, *DISTANCE_RANGE_MM) + self.site_offset
+        return np.clip(distance_mm, *self.posture_range) + self.site_offset
 
     def thresholds(self, distance_mm):
         """Threshold of every fiber [mA] at this lead distance."""
-        j, f = _interp_weights(THRESHOLD_GRID_MM, self._fiber_distances(distance_mm))
+        j, f = _interp_weights(self.threshold_grid, self._fiber_distances(distance_mm))
         return (1 - f) * self.thresholds_ma[self._rows, j] + f * self.thresholds_ma[self._rows, j + 1]
 
     def delays(self, fibers, drive, fiber_distance_mm):
         """Firing delay [ms] of the given fibers relative to their stored
         waveform, at this stimulus / threshold ratio and fiber distance."""
         a, fa = _interp_weights(np.log(DRIVE_GRID), np.log(drive), uniform=False)
-        b, fb = _interp_weights(DELAY_GRID_MM, fiber_distance_mm)
+        b, fb = _interp_weights(self.delay_grid, fiber_distance_mm)
         table = self.delay_ms
         low = (1 - fb) * table[fibers, a, b] + fb * table[fibers, a, b + 1]
         high = (1 - fb) * table[fibers, a + 1, b] + fb * table[fibers, a + 1, b + 1]
@@ -95,7 +105,7 @@ class EcapPlant:
         if len(fired) == 0:
             return np.zeros_like(self.t), 0.0
         distance = self._fiber_distances(distance_mm)[fired]
-        j, f = _interp_weights(TEMPLATE_GRID_MM, distance)
+        j, f = _interp_weights(self.template_grid, distance)
         waves = (1 - f)[:, None] * self.templates_uv[fired, j] + f[:, None] * self.templates_uv[fired, j + 1]
 
         # shift each waveform in time by its fiber's firing delay
@@ -113,8 +123,9 @@ class EcapPlant:
         i_n1 = int(np.argmin(wave))
         return float(wave[i_n1:].max() - wave[i_n1]), fraction
 
-    def current_for(self, target_uv, distance_mm, lo=0.0, hi=30.0):
+    def current_for(self, target_uv, distance_mm, lo=0.0, hi=None):
         """Smallest current [mA] whose ECAP reaches target_uv at this distance."""
+        hi = self.max_current if hi is None else hi
         for _ in range(40):
             mid = 0.5 * (lo + hi)
             if self.ecap(mid, distance_mm)[0] >= target_uv:

@@ -9,3 +9,6 @@ torch
 scikit-learn
 pytest
 mcp>=2,<3
+scikit-fem
+pyamg
+gmsh

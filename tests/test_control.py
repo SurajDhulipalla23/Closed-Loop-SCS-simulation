@@ -98,3 +98,24 @@ def test_closed_loop_beats_fixed_current_through_the_scenario(plant, setup):
     assert closed["rms_error_pct"] < 0.5 * fixed["rms_error_pct"]
     assert closed["in_window_pct"] > fixed["in_window_pct"]
     assert closed["overstimulated_pct"] < fixed["overstimulated_pct"]
+
+
+def test_feedback_holds_the_ecap_in_the_finite_element_model_too():
+    import json
+    from control import plant_fem
+
+    reported = json.loads((simulate.HERE / "results" / "fem" / "metrics.json").read_text())
+    setup = reported["setup"]
+    plant = EcapPlant(plant_fem.DATA_PATH)
+    t = np.arange(0.0, simulate.DURATION_S, 1.0 / simulate.RATE_HZ)
+    csf = plant.baseline + (plant.baseline - simulate.FEM_LYING_DCSF) / 1.5 * (simulate.posture(t) - BASELINE_MM)
+    assert csf.min() == pytest.approx(setup["posture_min_mm"]) and csf.max() < plant.posture_range[1]
+
+    fixed = simulate.summarize(simulate.run(plant, simulate.FixedCurrent(setup["programmed_ma"]), csf), setup["target_uv"])
+    controller = simulate.ProportionalStepController(setup["target_uv"], setup["baseline_log_slope_uv"],
+                                                 simulate.DEFAULT_GAIN, setup["programmed_ma"], setup["max_ma"])
+    closed = simulate.summarize(simulate.run(plant, controller, csf), setup["target_uv"])
+    assert fixed["in_window_pct"] == pytest.approx(reported["fixed_current"]["in_window_pct"])
+    assert closed["in_window_pct"] == pytest.approx(reported["proportional_step"]["in_window_pct"])
+    assert closed["in_window_pct"] > 95 > 75 > fixed["in_window_pct"]
+    assert closed["current_max_ma"] < setup["max_ma"]

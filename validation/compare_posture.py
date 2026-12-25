@@ -3,10 +3,11 @@
     python -m validation.compare_posture
 
 Reference: Brucker-Hahn et al., J Neural Eng 2023 (doi:10.1088/1741-2552/aceca4),
-numbers in validation/data/brucker_hahn_2023.json. Uses the fast ECAP simulator
-(control/data/plant.npz); `--strength-duration` re-runs the NEURON thresholds
-behind the chronaxie comparison. Writes comparison.json and
-posture_comparison.png to validation/results/.
+numbers in validation/data/brucker_hahn_2023.json. Uses the two fast ECAP
+simulators: the uniform-medium one (control/data/plant.npz) and the
+finite-element one (control/data/plant_fem.npz). `--strength-duration` re-runs
+the NEURON thresholds behind the chronaxie comparison. Writes comparison.json
+and posture_comparison.png to validation/results/.
 """
 import argparse
 import json
@@ -19,6 +20,11 @@ from control.plant import BASELINE_MM, DISTANCE_RANGE_MM, EcapPlant
 HERE = Path(__file__).parent
 REFERENCE = HERE / "data" / "brucker_hahn_2023.json"
 STRENGTH_DURATION = HERE / "data" / "strength_duration.json"
+STRENGTH_DURATION_FEM = HERE / "data" / "strength_duration_fem.json"
+
+# Finite-element model: posture is the dorsal CSF thickness, and the three
+# values are the ones the published model uses.
+FEM_PAIRS = {"3.2 to 2.0 mm": (3.2, 2.0), "4.4 to 3.2 mm": (4.4, 3.2), "4.4 to 2.0 mm": (4.4, 2.0)}
 
 FAR_MM, NEAR_MM = BASELINE_MM, 3.5          # the repository's two postures
 RECRUITED_AT_PT = 0.10                      # as the published model: "perception" = 10 % of fibers
@@ -89,6 +95,65 @@ def recruited_at_equal_ecap(plant, far_fraction, far_mm=FAR_MM, near_mm=NEAR_MM)
                 far_over_near=far_recruited / near_recruited)
 
 
+# --- the finite-element model -------------------------------------------------
+
+def published_pairs(reference):
+    """The published model's change in (ECAP threshold drop, growth-rate rise)
+    [%] for each pair of dorsal CSF thicknesses, thicker to thinner."""
+    published = reference["published_model"]["dorsal_csf_mm"]
+    near, far = published["3.2_to_2.0"], published["3.2_to_4.4"]
+    return {"3.2 to 2.0 mm": (near["ecap_threshold_lower_pct"], near["growth_rate_higher_pct"]),
+            "4.4 to 3.2 mm": (100 * (1 - 1 / (1 + far["ecap_threshold_higher_pct"] / 100)),
+                              100 * (1 / (1 - far["growth_rate_lower_pct"] / 100) - 1)),
+            "4.4 to 2.0 mm": (100 * (1 - (1 - near["ecap_threshold_lower_pct"] / 100)
+                                     / (1 + far["ecap_threshold_higher_pct"] / 100)),
+                              100 * ((1 + near["growth_rate_higher_pct"] / 100)
+                                     / (1 - far["growth_rate_lower_pct"] / 100) - 1))}
+
+
+def finite_element(reference):
+    """The same comparison for the finite-element simulator, at the published
+    model's three dorsal CSF thicknesses. None if that simulator is not built."""
+    from control import plant_fem
+    if not plant_fem.DATA_PATH.exists():
+        return None
+    plant = EcapPlant(plant_fem.DATA_PATH)
+    postures = {d: features(plant, d) for d in sorted({d for pair in FEM_PAIRS.values() for d in pair})}
+    published = published_pairs(reference)
+    pairs = {}
+    for label, (thick, thin) in FEM_PAIRS.items():
+        pairs[label] = dict(change(postures[thin], postures[thick]),
+                            published_ecap_threshold_lower_pct=published[label][0],
+                            published_growth_rate_higher_pct=published[label][1])
+        pairs[label]["scaling_only_growth_rate_higher_pct"] = float(
+            scaling_only(pairs[label]["ecap_threshold_lower_pct"]))
+    thick = max(postures)
+    thinner = np.round(np.arange(thick - 0.1, plant.posture_range[0] - 0.001, -0.1), 2)
+    sweep = [dict(change(features(plant, d), postures[thick]), dcsf_mm=float(d)) for d in thinner]
+    equal_ecap = []
+    for row in reference["published_model"]["fibers_at_equal_ecap"]:
+        far_fraction = row["far_4.4_mm"] / reference["published_model"]["fibers"]
+        equal_ecap.append(dict(recruited_at_equal_ecap(plant, far_fraction, far_mm=4.4, near_mm=2.0),
+                               published_far_over_near=row["far_4.4_mm"] / row["near_2.0_mm"],
+                               published_far_recruited_pct=100 * far_fraction))
+    return dict(postures={f"{d:g}": f for d, f in postures.items()}, pairs=pairs, sweep_from_thickest=sweep,
+                wider_sweep_check=change(features(plant, 2.0, 2.0), features(plant, 4.4, 2.0)),
+                recruitment_at_equal_ecap=equal_ecap)
+
+
+def fem_strength_duration_thresholds(workers=8, dcsf=3.2):
+    """NEURON thresholds of the finite-element population at each pulse width."""
+    from fem import fields, population
+    from surrogate import simulate
+    field = fields.load()
+    cases = [case for pw in PULSE_WIDTHS_MS for case in population.cases(field, dcsf, pw_ms=pw)]
+    amps, _ = simulate.solve_cases(cases, workers)
+    amps = amps.reshape(len(PULSE_WIDTHS_MS), -1)
+    return dict(pulse_width_ms=list(PULSE_WIDTHS_MS), fibers=amps.shape[1], dcsf_mm=dcsf,
+                threshold_ma_at_10pct=[float(np.quantile(row, RECRUITED_AT_PT, method="higher")) for row in amps],
+                threshold_ma_median=[float(np.median(row)) for row in amps])
+
+
 # --- strength-duration -------------------------------------------------------
 
 def strength_duration_thresholds(workers=8, per_site=20):
@@ -118,37 +183,34 @@ INK, MUTED, GRID = "#191919", "#666666", "#e6e6e6"
 BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
 
 
-def plot(sweep, ours, reference, path, plt):
-    patients, published = reference["patients"], reference["published_model"]["dorsal_csf_mm"]
-    fig, ax = plt.subplots(figsize=(7.5, 5.2))
+def _axis(ax, title):
+    ax.set_xlim(0, 85)
+    ax.set_ylim(0, 520)
+    ax.set_xlabel("Drop in ECAP threshold (%)")
+    ax.set_title(title, loc="left", fontsize=10, color=MUTED)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.spines[["left", "bottom"]].set_color(GRID)
+    ax.tick_params(colors=MUTED, length=0)
+    ax.grid(True, color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    ax.xaxis.label.set_color(MUTED)
+    ax.yaxis.label.set_color(MUTED)
 
+
+def _references(ax, reference, pair_labels):
+    """What both panels share: the scaling-only line, the published model's
+    three pairs of dorsal CSF thickness, and the patients."""
     x = np.linspace(0, 80, 200)
     ax.plot(x, scaling_only(x), color=MUTED, linewidth=1, linestyle=(0, (4, 3)))
     ax.annotate("only the current\neach fiber needs\nchanges", (77, scaling_only(77)), xytext=(6, -2),
                 textcoords="offset points", color=MUTED, fontsize=9, va="top")
-
-    ax.plot([c["ecap_threshold_lower_pct"] for c in sweep], [c["growth_rate_higher_pct"] for c in sweep],
-            color=BLUE, linewidth=2, label="This model, cord moved closer from 5.0 mm")
-    ax.plot(ours["ecap_threshold_lower_pct"], ours["growth_rate_higher_pct"], "o", color=BLUE,
-            markersize=8, markeredgecolor="white", markeredgewidth=2)
-    ax.annotate(f"to {NEAR_MM} mm", (ours["ecap_threshold_lower_pct"], ours["growth_rate_higher_pct"]),
-                xytext=(-8, 4), textcoords="offset points", ha="right", color=INK, fontsize=9)
-
-    # the published model's three pairs of dorsal CSF thickness
-    near, far = published["3.2_to_2.0"], published["3.2_to_4.4"]
-    pairs = {"3.2 to 2.0 mm": (near["ecap_threshold_lower_pct"], near["growth_rate_higher_pct"]),
-             "4.4 to 3.2 mm": (100 * (1 - 1 / (1 + far["ecap_threshold_higher_pct"] / 100)),
-                               100 * (1 / (1 - far["growth_rate_lower_pct"] / 100) - 1)),
-             "4.4 to 2.0 mm": (100 * (1 - (1 - near["ecap_threshold_lower_pct"] / 100)
-                                      / (1 + far["ecap_threshold_higher_pct"] / 100)),
-                               100 * ((1 + near["growth_rate_higher_pct"] / 100)
-                                      / (1 - far["growth_rate_lower_pct"] / 100) - 1))}
+    pairs = published_pairs(reference)
     ax.plot(*zip(*pairs.values()), "s", color=ORANGE, markersize=8, markeredgecolor="white",
             markeredgewidth=2, linestyle="none", label="Published model, thinner CSF layer")
-    for label, (px, py) in pairs.items():
-        ax.annotate(label, (px, py), xytext=(8, -4), textcoords="offset points", color=INK, fontsize=9, va="top")
-
-    mixed = patients["mixed_model_supine_vs_seated"]
+    if pair_labels:
+        for label, (px, py) in pairs.items():
+            ax.annotate(label, (px, py), xytext=(8, -4), textcoords="offset points", color=INK, fontsize=9, va="top")
+    mixed = reference["patients"]["mixed_model_supine_vs_seated"]
     mx, my = mixed["ecap_threshold_lower_pct"], mixed["growth_rate_higher_pct"]
     ax.errorbar(mx["estimate"], my["estimate"],
                 xerr=[[mx["estimate"] - mx["ci95"][0]], [mx["ci95"][1] - mx["estimate"]]],
@@ -157,21 +219,43 @@ def plot(sweep, ours, reference, path, plt):
                 elinewidth=2, label="Patients, seated to supine (estimate, 95% CI)")
     ax.annotate("12 patients", (mx["estimate"], my["estimate"]), xytext=(-9, -7),
                 textcoords="offset points", ha="right", va="top", color=INK, fontsize=9)
+    return pairs
 
-    ax.set_xlim(0, 85)
-    ax.set_ylim(0, 520)
-    ax.set_xlabel("Drop in ECAP threshold (%)")
+
+def plot(sweep, ours, reference, path, plt, fem=None):
+    fig, axes = plt.subplots(1, 2 if fem else 1, figsize=(13.5 if fem else 7.5, 5.2), sharey=True, squeeze=False)
+    axes = axes[0]
+
+    # uniform medium: the cord moved closer to a point source
+    ax = axes[0]
+    _references(ax, reference, pair_labels=True)
+    ax.plot([c["ecap_threshold_lower_pct"] for c in sweep], [c["growth_rate_higher_pct"] for c in sweep],
+            color=BLUE, linewidth=2, label="This model, cord moved closer from 5.0 mm")
+    ax.plot(ours["ecap_threshold_lower_pct"], ours["growth_rate_higher_pct"], "o", color=BLUE,
+            markersize=8, markeredgecolor="white", markeredgewidth=2)
+    ax.annotate(f"to {NEAR_MM} mm", (ours["ecap_threshold_lower_pct"], ours["growth_rate_higher_pct"]),
+                xytext=(-8, 4), textcoords="offset points", ha="right", color=INK, fontsize=9)
+    _axis(ax, "Uniform medium, point source" if fem else "")
     ax.set_ylabel("Rise in ECAP growth rate (%)")
-    ax.set_title("When the cord moves closer, how much steeper does the ECAP grow?",
-                 loc="left", fontsize=11, color=INK)
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.spines[["left", "bottom"]].set_color(GRID)
-    ax.tick_params(colors=MUTED, length=0)
-    ax.grid(True, color=GRID, linewidth=0.8)
-    ax.set_axisbelow(True)
-    ax.xaxis.label.set_color(MUTED)
-    ax.yaxis.label.set_color(MUTED)
     ax.legend(loc="upper left", frameon=False, fontsize=9, labelcolor=MUTED)
+
+    # finite-element model: the same three pairs of CSF thickness as the published model
+    if fem:
+        ax = axes[1]
+        published = _references(ax, reference, pair_labels=False)
+        for label, pair in fem["pairs"].items():
+            mine = (pair["ecap_threshold_lower_pct"], pair["growth_rate_higher_pct"])
+            ax.plot(*zip(mine, published[label]), color=MUTED, linewidth=1, zorder=1)     # same pair, two models
+            ax.annotate(label, mine, xytext=(-9, 4), textcoords="offset points", ha="right", color=INK, fontsize=9)
+        mine, = ax.plot([c["ecap_threshold_lower_pct"] for c in fem["pairs"].values()],
+                        [c["growth_rate_higher_pct"] for c in fem["pairs"].values()], "o", color=BLUE,
+                        markersize=8, markeredgecolor="white", markeredgewidth=2, linestyle="none")
+        _axis(ax, "Finite-element model, layered tissue")
+        ax.legend([mine], ["This model, same pairs of CSF thickness as the published model"],
+                  loc="upper left", frameon=False, fontsize=9, labelcolor=MUTED)
+
+    fig.suptitle("When the cord moves closer, how much steeper does the ECAP grow?", x=0.01, ha="left",
+                 fontsize=11, color=INK)
     fig.tight_layout()
     fig.savefig(path, dpi=160)
     plt.close(fig)
@@ -218,10 +302,17 @@ def main():
                                published_far_over_near=row["far_4.4_mm"] / row["near_2.0_mm"],
                                published_far_recruited_pct=100 * far_fraction))
 
+    fem = finite_element(reference)
+
     if args.strength_duration:
         STRENGTH_DURATION.write_text(json.dumps(strength_duration_thresholds(args.workers), indent=2))
+        STRENGTH_DURATION_FEM.write_text(json.dumps(fem_strength_duration_thresholds(args.workers), indent=2))
     strength = json.loads(STRENGTH_DURATION.read_text()) if STRENGTH_DURATION.exists() else None
     weiss = weiss_fit(strength["pulse_width_ms"], strength["threshold_ma_at_10pct"]) if strength else None
+    if fem and STRENGTH_DURATION_FEM.exists():
+        fem_strength = json.loads(STRENGTH_DURATION_FEM.read_text())
+        fem["strength_duration"] = dict(
+            weiss_fit(fem_strength["pulse_width_ms"], fem_strength["threshold_ma_at_10pct"]), thresholds=fem_strength)
 
     result = dict(
         definitions=dict(
@@ -239,13 +330,14 @@ def main():
         strength_duration=dict(model=weiss, model_thresholds=strength,
                                patients=patients["strength_duration"],
                                published_model=reference["published_model"]["strength_duration"]),
+        finite_element=fem,
     )
     (args.out / "comparison.json").write_text(json.dumps(result, indent=2))
 
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    plot(sweep, ours, reference, args.out / "posture_comparison.png", plt)
+    plot(sweep, ours, reference, args.out / "posture_comparison.png", plt, fem)
 
     show = lambda c: f"threshold -{c['ecap_threshold_lower_pct']:.1f} %, growth rate +{c['growth_rate_higher_pct']:.1f} %"
     print(f"model  far  {FAR_MM} mm: ET {far['ecap_threshold_ma']:.2f} mA, {far['growth_rate_uv_per_ma']:.1f} uV/mA "
@@ -264,6 +356,20 @@ def main():
     if weiss:
         print(f"chronaxie: model {weiss['chronaxie_us']:.0f} us, rheobase {weiss['rheobase_ma']:.2f} mA; patients median "
               f"{patients['strength_duration']['chronaxie_us']['median']} us")
+    if fem:
+        print("\nfinite-element model")
+        for d, f in fem["postures"].items():
+            print(f"  dorsal CSF {d} mm: ET {f['ecap_threshold_ma']:.2f} mA, {f['growth_rate_uv_per_ma']:.1f} uV/mA "
+                  f"(sweep to {f['sweep_top_ma']:.2f} mA, {f['ecap_at_top_uv']:.0f} uV, {f['recruited_at_top_pct']:.0f} % recruited)")
+        for label, c in fem["pairs"].items():
+            print(f"  {label}: {show(c)} (scaling only +{c['scaling_only_growth_rate_higher_pct']:.1f} %); published model "
+                  f"-{c['published_ecap_threshold_lower_pct']:.1f} %, +{c['published_growth_rate_higher_pct']:.1f} %")
+        print("  4.4 to 2.0 mm with a wider sweep:", show(fem["wider_sweep_check"]))
+        for row in fem["recruitment_at_equal_ecap"]:
+            print(f"  equal ECAP {row['ecap_uv']:.0f} uV: far {row['far_recruited_pct']:.1f} % vs near {row['near_recruited_pct']:.1f} % "
+                  f"recruited, ratio {row['far_over_near']:.2f} (published model {row['published_far_over_near']:.2f})")
+        if "strength_duration" in fem:
+            print(f"  chronaxie {fem['strength_duration']['chronaxie_us']:.0f} us, rheobase {fem['strength_duration']['rheobase_ma']:.2f} mA")
 
 
 if __name__ == "__main__":
