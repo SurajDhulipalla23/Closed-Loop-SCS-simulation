@@ -45,3 +45,8 @@ jobs:
 
       - name: Run the ECAP model on the finite-element field
         run: python nerve_3D.py --condition near --field fem --amp-ma -15 --n-per-site 2 --no-plot
+
+      - name: Re-run the calibration from the stored feature tables
+        run: |
+          python -m validation.calibrate --model sweeney --reuse
+          python -m validation.calibrate --model mrg --reuse

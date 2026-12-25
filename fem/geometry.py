@@ -41,6 +41,8 @@ CONTACT_PITCH = 7.0
 # across the midline, so only one side is listed.
 SITE_X = (0.2, 0.6, 1.0)
 SITE_DEPTH = (0.2, 0.6, 1.0, 1.4, 1.8)
+BLOCK_SITES = tuple((x, depth) for depth in SITE_DEPTH for x in SITE_X)
+SITE_STEP = 0.4               # spacing of the site grid in both directions
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,9 @@ class Canal:
     lead_radius: float = 0.65
     encapsulation: float = 0.3
     lead_gap: float = 0.2         # epidural tissue between encapsulation and dura
+    site_xd: tuple = BLOCK_SITES  # fiber sites as (lateral offset, depth below the cord surface)
+    fine_half_width: float = 1.3  # the mesh is fine over the fiber sites: out to this lateral offset
+    fine_depth: float = 2.2       # and down to this depth below the top of the cord
     conductivity: dict = field(default_factory=lambda: dict(CONDUCTIVITY))
 
     @property
@@ -77,8 +82,8 @@ class Canal:
         return self.cord_y + self.cord_half_depth * np.sqrt(1 - (np.asarray(x) / self.cord_half_width) ** 2)
 
     def sites(self):
-        """Fiber sites (x, y), one row per site, ordered depth-major."""
-        return np.array([(x, self.cord_surface(x) - depth) for depth in SITE_DEPTH for x in SITE_X])
+        """Fiber sites (x, y), one row per site, in the order of site_xd."""
+        return np.array([(x, self.cord_surface(x) - depth) for x, depth in self.site_xd])
 
     def site_distances(self):
         """Distance of each site from the lead axis [mm]."""
@@ -113,12 +118,49 @@ class Canal:
         columns, growing with distance from both."""
         to_lead = max(0.0, np.hypot(x, y - self.lead_y) - self.lead_radius)
         top = self.cord_y + self.cord_half_depth
-        dx = max(0.0, abs(x) - 1.3)
-        dy = max(0.0, y - top, (top - 2.2) - y)
+        dx = max(0.0, abs(x) - self.fine_half_width)
+        dy = max(0.0, y - top, (top - self.fine_depth) - y)
         to_fibers = np.hypot(dx, dy)
         to_dura = abs(np.hypot(x, y) - self.sac_radius - self.dura / 2)
         size = min(0.08 + 0.13 * to_lead, 0.22 + 0.22 * to_fibers, 0.3 + 0.35 * to_dura + 0.25 * to_lead)
         return fineness * min(size, 12.0)
+
+
+def dorsal_half_sites(step=SITE_STEP, margin=0.1):
+    """Sites on a regular grid over the white matter of the dorsal half of
+    the cord, on one side of the midline (the other side mirrors it). The
+    grid contains the block of BLOCK_SITES. Sites closer than `margin` to
+    gray matter or to the middle of the cord are left out."""
+    canal = Canal()
+    white = TISSUES.index("white")
+    sites = []
+    for depth in np.arange(0.2, 2 * canal.cord_half_depth, step):
+        for x in np.arange(0.2, canal.cord_half_width, step):
+            y = canal.cord_surface(x) - depth
+            around = [(x + dx, y + dy) for dx in (-margin, 0, margin) for dy in (-margin, 0, margin)]
+            if y >= canal.cord_y + margin and np.all(canal.tissue(around) == white):
+                sites.append((round(float(x), 3), round(float(depth), 3)))
+    return tuple(sites)
+
+
+def dense_sites(sub=4, margin=0.03):
+    """A finer set of sites: up to sub x sub points spread over the cell of
+    each site of dorsal_half_sites() (the square of side SITE_STEP around
+    it), leaving out points in or within `margin` of gray matter. Returns
+    (sites, cell): the points and the index of the site whose cell each is in."""
+    canal = Canal()
+    white = TISSUES.index("white")
+    offsets = ((np.arange(sub) + 0.5) / sub - 0.5) * SITE_STEP
+    sites, cell = [], []
+    for i, (x, depth) in enumerate(dorsal_half_sites()):
+        for dz in offsets:
+            for dx in offsets:
+                px, y = x + dx, canal.cord_surface(x + dx) - (depth + dz)
+                around = [(px + a, y + b) for a in (-margin, 0, margin) for b in (-margin, 0, margin)]
+                if np.all(canal.tissue(around) == white):
+                    sites.append((round(float(px), 3), round(float(depth + dz), 3)))
+                    cell.append(i)
+    return tuple(sites), np.array(cell)
 
 
 def mesh_cross_section(canal, fineness=1.0):

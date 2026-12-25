@@ -1,0 +1,18 @@
+[
+  {
+    "posture": "near",
+    "distance_mm": 2.0,
+    "current_ma": 3.8,
+    "fired": 294,
+    "n_fibers": 1410,
+    "ecap_uv": 198.34807607676692
+  },
+  {
+    "posture": "far",
+    "distance_mm": 4.4,
+    "current_ma": 10.3,
+    "fired": 319,
+    "n_fibers": 1410,
+    "ecap_uv": 133.51385835447428
+  }
+]

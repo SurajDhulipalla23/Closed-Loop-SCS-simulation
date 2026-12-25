@@ -1,0 +1,717 @@
+{
+  "populations": {
+    "small block, 9 \u00b1 1 \u00b5m": {
+      "postures": {
+        "2": {
+          "distance_mm": 2.0,
+          "ecap_threshold_ma": 3.3899999999999997,
+          "growth_rate_uv_per_ma": 65.28734022965457,
+          "sweep_top_ma": 7.140000000000001,
+          "ecap_at_top_uv": 231.45794079886497,
+          "recruited_at_top_pct": 23.27581537777901
+        },
+        "3.2": {
+          "distance_mm": 3.2,
+          "ecap_threshold_ma": 6.629999999999999,
+          "growth_rate_uv_per_ma": 24.05616114089774,
+          "sweep_top_ma": 13.82,
+          "ecap_at_top_uv": 170.06546412182553,
+          "recruited_at_top_pct": 26.4128107519367
+        },
+        "4.4": {
+          "distance_mm": 4.4,
+          "ecap_threshold_ma": 11.739999999999998,
+          "growth_rate_uv_per_ma": 10.434419135875858,
+          "sweep_top_ma": 24.18,
+          "ecap_at_top_uv": 124.45849287645242,
+          "recruited_at_top_pct": 27.389312393381754
+        }
+      },
+      "pairs": {
+        "3.2 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 48.868778280542976,
+          "growth_rate_higher_pct": 171.3955059049715,
+          "published_ecap_threshold_lower_pct": 50.0,
+          "published_growth_rate_higher_pct": 92.5,
+          "scaling_only_growth_rate_higher_pct": 95.57522123893798
+        },
+        "4.4 to 3.2 mm": {
+          "ecap_threshold_lower_pct": 43.52640545144805,
+          "growth_rate_higher_pct": 130.54624150746733,
+          "published_ecap_threshold_lower_pct": 43.85176866928692,
+          "published_growth_rate_higher_pct": 72.41379310344827,
+          "scaling_only_growth_rate_higher_pct": 77.0739064856712
+        },
+        "4.4 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 71.1243611584327,
+          "growth_rate_higher_pct": 525.6921384840882,
+          "published_ecap_threshold_lower_pct": 71.92588433464347,
+          "published_growth_rate_higher_pct": 231.8965517241379,
+          "scaling_only_growth_rate_higher_pct": 246.31268436578165
+        }
+      },
+      "recruitment_at_equal_ecap": [
+        {
+          "ecap_uv": 24.07686965010165,
+          "far_recruited_pct": 2.801992804745756,
+          "near_recruited_pct": 1.19499055451936,
+          "far_current_ma": 14.059645080566408,
+          "near_current_ma": 4.043456554826275,
+          "far_over_near": 2.344782386897403,
+          "published_far_over_near": 1.762962962962963
+        },
+        {
+          "ecap_uv": 130.5628280864781,
+          "far_recruited_pct": 28.620858127463304,
+          "near_recruited_pct": 9.259091314423774,
+          "far_current_ma": 24.78836250305176,
+          "near_current_ma": 5.071064949192069,
+          "far_over_near": 3.0911087444269887,
+          "published_far_over_near": 1.9406952965235174
+        }
+      ],
+      "ecap_threshold_interval90_pct": [
+        70.49041986580895,
+        72.64172095777984
+      ],
+      "growth_rate_interval90_pct": [
+        455.2256164247108,
+        588.2420965042375
+      ]
+    },
+    "dorsal half, 9 \u00b1 1 \u00b5m": {
+      "postures": {
+        "2": {
+          "distance_mm": 2.0,
+          "ecap_threshold_ma": 3.6299999999999994,
+          "growth_rate_uv_per_ma": 30.245911698842328,
+          "sweep_top_ma": 9.74,
+          "ecap_at_top_uv": 179.50595868516626,
+          "recruited_at_top_pct": 21.110801328110828
+        },
+        "3.2": {
+          "distance_mm": 3.2,
+          "ecap_threshold_ma": 7.169999999999999,
+          "growth_rate_uv_per_ma": 12.288235676814207,
+          "sweep_top_ma": 17.7,
+          "ecap_at_top_uv": 127.19144192260954,
+          "recruited_at_top_pct": 22.142047001002815
+        },
+        "4.4": {
+          "distance_mm": 4.4,
+          "ecap_threshold_ma": 12.789999999999997,
+          "growth_rate_uv_per_ma": 5.7974977227354225,
+          "sweep_top_ma": 29.72,
+          "ecap_at_top_uv": 96.81337697541119,
+          "recruited_at_top_pct": 24.020440285643883
+        }
+      },
+      "pairs": {
+        "3.2 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 49.372384937238486,
+          "growth_rate_higher_pct": 146.13713875874933,
+          "published_ecap_threshold_lower_pct": 50.0,
+          "published_growth_rate_higher_pct": 92.5,
+          "scaling_only_growth_rate_higher_pct": 97.52066115702473
+        },
+        "4.4 to 3.2 mm": {
+          "ecap_threshold_lower_pct": 43.94057857701329,
+          "growth_rate_higher_pct": 111.957576604554,
+          "published_ecap_threshold_lower_pct": 43.85176866928692,
+          "published_growth_rate_higher_pct": 72.41379310344827,
+          "scaling_only_growth_rate_higher_pct": 78.38214783821478
+        },
+        "4.4 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 71.61845191555902,
+          "growth_rate_higher_pct": 421.70631443683357,
+          "published_ecap_threshold_lower_pct": 71.92588433464347,
+          "published_growth_rate_higher_pct": 231.8965517241379,
+          "scaling_only_growth_rate_higher_pct": 252.34159779614313
+        }
+      },
+      "recruitment_at_equal_ecap": [
+        {
+          "ecap_uv": 17.582542086114127,
+          "far_recruited_pct": 2.5406813602913014,
+          "near_recruited_pct": 0.9171057821327065,
+          "far_current_ma": 15.686642837524417,
+          "near_current_ma": 4.314810276378564,
+          "far_over_near": 2.770325310110913,
+          "published_far_over_near": 1.762962962962963
+        },
+        {
+          "ecap_uv": 111.17014869921255,
+          "far_recruited_pct": 28.53325631956281,
+          "near_recruited_pct": 10.880012879685253,
+          "far_current_ma": 32.38928222656251,
+          "near_current_ma": 7.237865925284979,
+          "far_over_near": 2.6225388365889732,
+          "published_far_over_near": 1.9406952965235174
+        }
+      ],
+      "ecap_threshold_interval90_pct": [
+        70.27718464741365,
+        73.01969783897496
+      ],
+      "growth_rate_interval90_pct": [
+        382.7110228539928,
+        466.075732315207
+      ]
+    },
+    "small block, 6 to 15.9 \u00b5m": {
+      "postures": {
+        "2": {
+          "distance_mm": 2.0,
+          "ecap_threshold_ma": 1.7999999999999998,
+          "growth_rate_uv_per_ma": 101.79510613506675,
+          "sweep_top_ma": 5.1000000000000005,
+          "ecap_at_top_uv": 298.5143307667755,
+          "recruited_at_top_pct": 21.333333333333336
+        },
+        "3.2": {
+          "distance_mm": 3.2,
+          "ecap_threshold_ma": 3.4799999999999995,
+          "growth_rate_uv_per_ma": 40.9811057781934,
+          "sweep_top_ma": 9.4,
+          "ecap_at_top_uv": 222.59857483053747,
+          "recruited_at_top_pct": 22.0
+        },
+        "4.4": {
+          "distance_mm": 4.4,
+          "ecap_threshold_ma": 6.1899999999999995,
+          "growth_rate_uv_per_ma": 19.721906585882444,
+          "sweep_top_ma": 15.52,
+          "ecap_at_top_uv": 176.03400703588764,
+          "recruited_at_top_pct": 22.666666666666664
+        }
+      },
+      "pairs": {
+        "3.2 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 48.275862068965516,
+          "growth_rate_higher_pct": 148.39521580023663,
+          "published_ecap_threshold_lower_pct": 50.0,
+          "published_growth_rate_higher_pct": 92.5,
+          "scaling_only_growth_rate_higher_pct": 93.33333333333331
+        },
+        "4.4 to 3.2 mm": {
+          "ecap_threshold_lower_pct": 43.780290791599356,
+          "growth_rate_higher_pct": 107.7948478243425,
+          "published_ecap_threshold_lower_pct": 43.85176866928692,
+          "published_growth_rate_higher_pct": 72.41379310344827,
+          "scaling_only_growth_rate_higher_pct": 77.87356321839081
+        },
+        "4.4 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 70.92084006462036,
+          "growth_rate_higher_pct": 416.1524606750488,
+          "published_ecap_threshold_lower_pct": 71.92588433464347,
+          "published_growth_rate_higher_pct": 231.8965517241379,
+          "scaling_only_growth_rate_higher_pct": 243.88888888888894
+        }
+      },
+      "recruitment_at_equal_ecap": [
+        {
+          "ecap_uv": 43.38698954274422,
+          "far_recruited_pct": 2.4444444444444446,
+          "near_recruited_pct": 1.1111111111111112,
+          "far_current_ma": 8.10741481781006,
+          "near_current_ma": 2.4191300871938637,
+          "far_over_near": 2.2,
+          "published_far_over_near": 1.762962962962963
+        },
+        {
+          "ecap_uv": 201.54800781589404,
+          "far_recruited_pct": 28.666666666666668,
+          "near_recruited_pct": 11.11111111111111,
+          "far_current_ma": 17.911669540405278,
+          "near_current_ma": 3.7385346889504087,
+          "far_over_near": 2.58,
+          "published_far_over_near": 1.9406952965235174
+        }
+      ],
+      "ecap_threshold_interval90_pct": [
+        69.8375784422296,
+        72.58797653958943
+      ],
+      "growth_rate_interval90_pct": [
+        380.1350315624737,
+        462.16832706500406
+      ]
+    },
+    "dorsal half, 6 to 15.9 \u00b5m": {
+      "postures": {
+        "2": {
+          "distance_mm": 2.0,
+          "ecap_threshold_ma": 1.9699999999999998,
+          "growth_rate_uv_per_ma": 51.899718205475295,
+          "sweep_top_ma": 6.86,
+          "ecap_at_top_uv": 239.58410738998737,
+          "recruited_at_top_pct": 19.43262411347518
+        },
+        "3.2": {
+          "distance_mm": 3.2,
+          "ecap_threshold_ma": 3.8099999999999996,
+          "growth_rate_uv_per_ma": 22.678917408338755,
+          "sweep_top_ma": 12.14,
+          "ecap_at_top_uv": 174.82002050016766,
+          "recruited_at_top_pct": 20.0
+        },
+        "4.4": {
+          "distance_mm": 4.4,
+          "ecap_threshold_ma": 6.659999999999999,
+          "growth_rate_uv_per_ma": 11.345209852340965,
+          "sweep_top_ma": 19.78,
+          "ecap_at_top_uv": 138.04017099588947,
+          "recruited_at_top_pct": 20.70921985815603
+        }
+      },
+      "pairs": {
+        "3.2 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 48.29396325459317,
+          "growth_rate_higher_pct": 128.84565991845983,
+          "published_ecap_threshold_lower_pct": 50.0,
+          "published_growth_rate_higher_pct": 92.5,
+          "scaling_only_growth_rate_higher_pct": 93.40101522842639
+        },
+        "4.4 to 3.2 mm": {
+          "ecap_threshold_lower_pct": 42.79279279279279,
+          "growth_rate_higher_pct": 99.89861539369586,
+          "published_ecap_threshold_lower_pct": 43.85176866928692,
+          "published_growth_rate_higher_pct": 72.41379310344827,
+          "scaling_only_growth_rate_higher_pct": 74.80314960629919
+        },
+        "4.4 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 70.42042042042043,
+          "growth_rate_higher_pct": 357.4593055655672,
+          "published_ecap_threshold_lower_pct": 71.92588433464347,
+          "published_growth_rate_higher_pct": 231.8965517241379,
+          "scaling_only_growth_rate_higher_pct": 238.07106598984777
+        }
+      },
+      "recruitment_at_equal_ecap": [
+        {
+          "ecap_uv": 32.90963639624327,
+          "far_recruited_pct": 2.4822695035460995,
+          "near_recruited_pct": 0.9219858156028369,
+          "far_current_ma": 9.633551979064944,
+          "near_current_ma": 2.6504466533935798,
+          "far_over_near": 2.6923076923076925,
+          "published_far_over_near": 1.762962962962963
+        },
+        {
+          "ecap_uv": 169.37854599753177,
+          "far_recruited_pct": 28.581560283687946,
+          "near_recruited_pct": 11.560283687943262,
+          "far_current_ma": 24.19607849121094,
+          "near_current_ma": 5.205091525775846,
+          "far_over_near": 2.47239263803681,
+          "published_far_over_near": 1.9406952965235174
+        }
+      ],
+      "ecap_threshold_interval90_pct": [
+        69.1701680672269,
+        72.22649572649573
+      ],
+      "growth_rate_interval90_pct": [
+        337.53306626599925,
+        380.1528157408207
+      ]
+    }
+  },
+  "density": {
+    "numbers halve every 8 \u00b5m": {
+      "postures": {
+        "2": {
+          "distance_mm": 2.0,
+          "ecap_threshold_ma": 1.8699999999999997,
+          "growth_rate_uv_per_ma": 34.287086938796506,
+          "sweep_top_ma": 7.5600000000000005,
+          "ecap_at_top_uv": 179.63475362081738,
+          "recruited_at_top_pct": 19.068159859807487
+        },
+        "3.2": {
+          "distance_mm": 3.2,
+          "ecap_threshold_ma": 3.6399999999999992,
+          "growth_rate_uv_per_ma": 15.095030466505237,
+          "sweep_top_ma": 13.42,
+          "ecap_at_top_uv": 136.56221281707423,
+          "recruited_at_top_pct": 19.384445753577133
+        },
+        "4.4": {
+          "distance_mm": 4.4,
+          "ecap_threshold_ma": 6.489999999999999,
+          "growth_rate_uv_per_ma": 7.735408810426463,
+          "sweep_top_ma": 21.740000000000002,
+          "ecap_at_top_uv": 110.22342110811672,
+          "recruited_at_top_pct": 19.993599153019368
+        }
+      },
+      "pairs": {
+        "3.2 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 48.62637362637362,
+          "growth_rate_higher_pct": 127.14155506262163,
+          "published_ecap_threshold_lower_pct": 50.0,
+          "published_growth_rate_higher_pct": 92.5,
+          "scaling_only_growth_rate_higher_pct": 94.65240641711227
+        },
+        "4.4 to 3.2 mm": {
+          "ecap_threshold_lower_pct": 43.91371340523883,
+          "growth_rate_higher_pct": 95.14198714564162,
+          "published_ecap_threshold_lower_pct": 43.85176866928692,
+          "published_growth_rate_higher_pct": 72.41379310344827,
+          "scaling_only_growth_rate_higher_pct": 78.29670329670331
+        },
+        "4.4 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 71.18644067796612,
+          "growth_rate_higher_pct": 343.2485441827116,
+          "published_ecap_threshold_lower_pct": 71.92588433464347,
+          "published_growth_rate_higher_pct": 231.8965517241379,
+          "scaling_only_growth_rate_higher_pct": 247.05882352941205
+        }
+      },
+      "recruitment_at_equal_ecap": [
+        {
+          "ecap_uv": 27.666541705255433,
+          "far_recruited_pct": 2.4098172499201045,
+          "near_recruited_pct": 0.8843603385276687,
+          "far_current_ma": 10.284529495239259,
+          "near_current_ma": 2.780004024724416,
+          "far_over_near": 2.7249268707957883,
+          "published_far_over_near": 1.762962962962963
+        },
+        {
+          "ecap_uv": 135.66041328418314,
+          "far_recruited_pct": 28.473133267088656,
+          "near_recruited_pct": 10.968351091036379,
+          "far_current_ma": 26.815938568115236,
+          "near_current_ma": 5.604477746790556,
+          "far_over_near": 2.595935617921425,
+          "published_far_over_near": 1.9406952965235174
+        }
+      ],
+      "ecap_threshold_interval90_pct": [
+        70.0,
+        73.50674577947306
+      ],
+      "growth_rate_interval90_pct": [
+        323.07826285248274,
+        363.7709746397316
+      ]
+    },
+    "numbers halve every 4 \u00b5m": {
+      "postures": {
+        "2": {
+          "distance_mm": 2.0,
+          "ecap_threshold_ma": 1.7399999999999998,
+          "growth_rate_uv_per_ma": 21.36181154373633,
+          "sweep_top_ma": 8.34,
+          "ecap_at_top_uv": 129.55026520322394,
+          "recruited_at_top_pct": 18.829793719459754
+        },
+        "3.2": {
+          "distance_mm": 3.2,
+          "ecap_threshold_ma": 3.4799999999999995,
+          "growth_rate_uv_per_ma": 9.673622395434922,
+          "sweep_top_ma": 14.8,
+          "ecap_at_top_uv": 100.62894628492666,
+          "recruited_at_top_pct": 19.34005998931388
+        },
+        "4.4": {
+          "distance_mm": 4.4,
+          "ecap_threshold_ma": 6.199999999999999,
+          "growth_rate_uv_per_ma": 4.963232904781411,
+          "sweep_top_ma": 24.28,
+          "ecap_at_top_uv": 83.01060733538236,
+          "recruited_at_top_pct": 19.682378697952135
+        }
+      },
+      "pairs": {
+        "3.2 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 50.0,
+          "growth_rate_higher_pct": 120.82536066135039,
+          "published_ecap_threshold_lower_pct": 50.0,
+          "published_growth_rate_higher_pct": 92.5,
+          "scaling_only_growth_rate_higher_pct": 100.0
+        },
+        "4.4 to 3.2 mm": {
+          "ecap_threshold_lower_pct": 43.87096774193549,
+          "growth_rate_higher_pct": 94.90567098142182,
+          "published_ecap_threshold_lower_pct": 43.85176866928692,
+          "published_growth_rate_higher_pct": 72.41379310344827,
+          "scaling_only_growth_rate_higher_pct": 78.16091954022988
+        },
+        "4.4 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 71.93548387096774,
+          "growth_rate_higher_pct": 330.4011508941497,
+          "published_ecap_threshold_lower_pct": 71.92588433464347,
+          "published_growth_rate_higher_pct": 231.8965517241379,
+          "scaling_only_growth_rate_higher_pct": 256.32183908045977
+        }
+      },
+      "recruitment_at_equal_ecap": [
+        {
+          "ecap_uv": 23.97161178690523,
+          "far_recruited_pct": 2.3991919734815568,
+          "near_recruited_pct": 0.8693996407935058,
+          "far_current_ma": 11.07505111694336,
+          "near_current_ma": 2.9581685756822305,
+          "far_over_near": 2.759596232742633,
+          "published_far_over_near": 1.762962962962963
+        },
+        {
+          "ecap_uv": 100.66736265429836,
+          "far_recruited_pct": 28.498128270174877,
+          "near_recruited_pct": 11.043203254149626,
+          "far_current_ma": 30.10357666015625,
+          "near_current_ma": 6.213688373842871,
+          "far_over_near": 2.5806034367307635,
+          "published_far_over_near": 1.9406952965235174
+        }
+      ],
+      "ecap_threshold_interval90_pct": [
+        70.53550387596898,
+        74.54625199362042
+      ],
+      "growth_rate_interval90_pct": [
+        311.937859582357,
+        355.6924956110078
+      ]
+    },
+    "numbers halve every 2 \u00b5m": {
+      "postures": {
+        "2": {
+          "distance_mm": 2.0,
+          "ecap_threshold_ma": 1.3199999999999998,
+          "growth_rate_uv_per_ma": 7.213532271431145,
+          "sweep_top_ma": 10.4,
+          "ecap_at_top_uv": 58.91294479371007,
+          "recruited_at_top_pct": 20.3596943837276
+        },
+        "3.2": {
+          "distance_mm": 3.2,
+          "ecap_threshold_ma": 2.7999999999999994,
+          "growth_rate_uv_per_ma": 3.4166931636234734,
+          "sweep_top_ma": 18.72,
+          "ecap_at_top_uv": 49.58192152584218,
+          "recruited_at_top_pct": 20.782895622775193
+        },
+        "4.4": {
+          "distance_mm": 4.4,
+          "ecap_threshold_ma": 5.379999999999999,
+          "growth_rate_uv_per_ma": 1.8558549953951184,
+          "sweep_top_ma": 30.78,
+          "ecap_at_top_uv": 43.082402631350355,
+          "recruited_at_top_pct": 21.116022114300137
+        }
+      },
+      "pairs": {
+        "3.2 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 52.85714285714285,
+          "growth_rate_higher_pct": 111.12613647112069,
+          "published_ecap_threshold_lower_pct": 50.0,
+          "published_growth_rate_higher_pct": 92.5,
+          "scaling_only_growth_rate_higher_pct": 112.12121212121207
+        },
+        "4.4 to 3.2 mm": {
+          "ecap_threshold_lower_pct": 47.95539033457249,
+          "growth_rate_higher_pct": 84.10345485510558,
+          "published_ecap_threshold_lower_pct": 43.85176866928692,
+          "published_growth_rate_higher_pct": 72.41379310344827,
+          "scaling_only_growth_rate_higher_pct": 92.14285714285715
+        },
+        "4.4 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 75.46468401486989,
+          "growth_rate_higher_pct": 288.69051134543827,
+          "published_ecap_threshold_lower_pct": 71.92588433464347,
+          "published_growth_rate_higher_pct": 231.8965517241379,
+          "scaling_only_growth_rate_higher_pct": 307.5757575757575
+        }
+      },
+      "recruitment_at_equal_ecap": [
+        {
+          "ecap_uv": 15.918769343303023,
+          "far_recruited_pct": 2.380757852408578,
+          "near_recruited_pct": 0.9015812463342359,
+          "far_current_ma": 13.551194000244143,
+          "near_current_ma": 3.513569669325584,
+          "far_over_near": 2.640647043279313,
+          "published_far_over_near": 1.762962962962963
+        },
+        {
+          "ecap_uv": 49.61721448546881,
+          "far_recruited_pct": 28.51827299957056,
+          "near_recruited_pct": 11.605057539550065,
+          "far_current_ma": 36.13898620605469,
+          "near_current_ma": 7.962355614006915,
+          "far_over_near": 2.457400396540923,
+          "published_far_over_near": 1.9406952965235174
+        }
+      ],
+      "ecap_threshold_interval90_pct": [
+        70.9882026370576,
+        80.0
+      ],
+      "growth_rate_interval90_pct": [
+        281.98071340753467,
+        338.378817040306
+      ]
+    },
+    "histology, Zander et al. 2020": {
+      "postures": {
+        "2": {
+          "distance_mm": 2.0,
+          "ecap_threshold_ma": 4.419999999999999,
+          "growth_rate_uv_per_ma": 4.892149434313881,
+          "sweep_top_ma": 13.5,
+          "ecap_at_top_uv": 46.61380632302174,
+          "recruited_at_top_pct": 19.641048319947693
+        },
+        "3.2": {
+          "distance_mm": 3.2,
+          "ecap_threshold_ma": 7.689999999999999,
+          "growth_rate_uv_per_ma": 1.797783482296773,
+          "sweep_top_ma": 25.28,
+          "ecap_at_top_uv": 34.21348014909554,
+          "recruited_at_top_pct": 21.607645386358428
+        },
+        "4.4": {
+          "distance_mm": 4.4,
+          "ecap_threshold_ma": 12.369999999999997,
+          "growth_rate_uv_per_ma": 0.801484911494107,
+          "sweep_top_ma": 42.64,
+          "ecap_at_top_uv": 25.624867878653923,
+          "recruited_at_top_pct": 22.82021401537518
+        }
+      },
+      "pairs": {
+        "3.2 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 42.52275682704811,
+          "growth_rate_higher_pct": 172.12116934481315,
+          "published_ecap_threshold_lower_pct": 50.0,
+          "published_growth_rate_higher_pct": 92.5,
+          "scaling_only_growth_rate_higher_pct": 73.98190045248869
+        },
+        "4.4 to 3.2 mm": {
+          "ecap_threshold_lower_pct": 37.83346806790623,
+          "growth_rate_higher_pct": 124.30659099313455,
+          "published_ecap_threshold_lower_pct": 43.85176866928692,
+          "published_growth_rate_higher_pct": 72.41379310344827,
+          "scaling_only_growth_rate_higher_pct": 60.85825747724321
+        },
+        "4.4 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 64.26839126919968,
+          "growth_rate_higher_pct": 510.38571832800505,
+          "published_ecap_threshold_lower_pct": 71.92588433464347,
+          "published_growth_rate_higher_pct": 231.8965517241379,
+          "scaling_only_growth_rate_higher_pct": 179.86425339366522
+        }
+      },
+      "recruitment_at_equal_ecap": [
+        {
+          "ecap_uv": 6.2140302751529255,
+          "far_recruited_pct": 2.3824304269047745,
+          "near_recruited_pct": 0.9300932533492078,
+          "far_current_ma": 20.579809570312502,
+          "near_current_ma": 5.206699837598181,
+          "far_over_near": 2.5614962997804693,
+          "published_far_over_near": 1.762962962962963
+        },
+        {
+          "ecap_uv": 32.12881505506727,
+          "far_recruited_pct": 28.57568959818751,
+          "near_recruited_pct": 13.678028630829997,
+          "far_current_ma": 48.11567916870118,
+          "near_current_ma": 10.964144707066215,
+          "far_over_near": 2.089167260096129,
+          "published_far_over_near": 1.9406952965235174
+        }
+      ],
+      "ecap_threshold_interval90_pct": [
+        62.09008681659508,
+        70.9774072731666
+      ],
+      "growth_rate_interval90_pct": [
+        423.67973870459724,
+        654.2560375369275
+      ]
+    },
+    "histology, Lee et al. 2011": {
+      "postures": {
+        "2": {
+          "distance_mm": 2.0,
+          "ecap_threshold_ma": 5.249999999999999,
+          "growth_rate_uv_per_ma": 5.816744785863159,
+          "sweep_top_ma": 14.16,
+          "ecap_at_top_uv": 53.23335423986488,
+          "recruited_at_top_pct": 19.10289427206605
+        },
+        "3.2": {
+          "distance_mm": 3.2,
+          "ecap_threshold_ma": 9.639999999999999,
+          "growth_rate_uv_per_ma": 2.1451033624859317,
+          "sweep_top_ma": 25.88,
+          "ecap_at_top_uv": 36.66414212501206,
+          "recruited_at_top_pct": 20.47481929197417
+        },
+        "4.4": {
+          "distance_mm": 4.4,
+          "ecap_threshold_ma": 16.189999999999998,
+          "growth_rate_uv_per_ma": 0.9502891587463185,
+          "sweep_top_ma": 45.04,
+          "ecap_at_top_uv": 29.816689354798033,
+          "recruited_at_top_pct": 23.066332728517967
+        }
+      },
+      "pairs": {
+        "3.2 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 45.539419087136935,
+          "growth_rate_higher_pct": 171.1638463482809,
+          "published_ecap_threshold_lower_pct": 50.0,
+          "published_growth_rate_higher_pct": 92.5,
+          "scaling_only_growth_rate_higher_pct": 83.61904761904763
+        },
+        "4.4 to 3.2 mm": {
+          "ecap_threshold_lower_pct": 40.457072266831375,
+          "growth_rate_higher_pct": 125.7316462828943,
+          "published_ecap_threshold_lower_pct": 43.85176866928692,
+          "published_growth_rate_higher_pct": 72.41379310344827,
+          "scaling_only_growth_rate_higher_pct": 67.94605809128629
+        },
+        "4.4 to 2.0 mm": {
+          "ecap_threshold_lower_pct": 67.57257566399012,
+          "growth_rate_higher_pct": 512.1026144859925,
+          "published_ecap_threshold_lower_pct": 71.92588433464347,
+          "published_growth_rate_higher_pct": 231.8965517241379,
+          "scaling_only_growth_rate_higher_pct": 208.3809523809524
+        }
+      },
+      "recruitment_at_equal_ecap": [
+        {
+          "ecap_uv": 5.713896638766674,
+          "far_recruited_pct": 2.3893458167222295,
+          "near_recruited_pct": 0.8207429251863457,
+          "far_current_ma": 22.44875755310059,
+          "near_current_ma": 5.576350212439513,
+          "far_over_near": 2.9111987973332085,
+          "published_far_over_near": 1.762962962962963
+        },
+        {
+          "ecap_uv": 33.35538165453031,
+          "far_recruited_pct": 28.474206964394455,
+          "near_recruited_pct": 12.356908114831798,
+          "far_current_ma": 49.44892501831055,
+          "near_current_ma": 10.950224452984628,
+          "far_over_near": 2.30431485771245,
+          "published_far_over_near": 1.9406952965235174
+        }
+      ],
+      "ecap_threshold_interval90_pct": [
+        63.79324173524899,
+        72.02767616543213
+      ],
+      "growth_rate_interval90_pct": [
+        438.411098690134,
+        801.3618747368423
+      ]
+    }
+  }
+}

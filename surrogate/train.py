@@ -70,21 +70,24 @@ def make_splits(data, seed=0):
 # --- CNN surrogate ---------------------------------------------------------
 
 class ThresholdNet(nn.Module):
-    """1D CNN over the normalized drive along the fiber, plus the pulse width."""
+    """1D CNN over the normalized drive along the fiber, plus the pulse width
+    and any further scalar inputs (the MRG fiber model also needs the fiber
+    diameter: mrg/surrogate.py)."""
 
-    def __init__(self, width=64):
+    def __init__(self, width=64, n_scalars=1):
         super().__init__()
         layers, channels = [], 1
         for _ in range(4):
             layers += [nn.Conv1d(channels, width, 5, padding=2), nn.GELU()]
             channels = width
         self.conv = nn.Sequential(*layers)
-        self.head = nn.Sequential(nn.Linear(2 * width + 1, 128), nn.GELU(),
+        self.head = nn.Sequential(nn.Linear(2 * width + n_scalars, 128), nn.GELU(),
                                   nn.Linear(128, 64), nn.GELU(), nn.Linear(64, 1))
 
-    def forward(self, shape, log_pw):
+    def forward(self, shape, scalars):
         feat = self.conv(shape[:, None])
-        pooled = torch.cat([feat.amax(-1), feat.mean(-1), log_pw[:, None]], dim=1)
+        scalars = scalars[:, None] if scalars.dim() == 1 else scalars
+        pooled = torch.cat([feat.amax(-1), feat.mean(-1), scalars], dim=1)
         return self.head(pooled).squeeze(1)
 
 
@@ -98,8 +101,10 @@ class Ensemble:
 
     def tensors(self, data):
         n = self.norm
+        scalars = [(data["log_pw"] - n["pw_mean"]) / n["pw_std"]]
+        scalars += [(data[key] - mean) / std for key, mean, std in n.get("extra", [])]
         return (torch.tensor(data["shape"], dtype=torch.float32),
-                torch.tensor((data["log_pw"] - n["pw_mean"]) / n["pw_std"], dtype=torch.float32))
+                torch.tensor(np.stack(scalars, axis=1), dtype=torch.float32))
 
     @torch.no_grad()
     def predict(self, data):
@@ -116,14 +121,14 @@ def load_ensemble(path=HERE / "results" / "model.pt"):
     saved = torch.load(path)
     models = []
     for state in saved["state_dicts"]:
-        models.append(ThresholdNet().eval())
+        models.append(ThresholdNet(n_scalars=1 + len(saved["norm"].get("extra", []))).eval())
         models[-1].load_state_dict(state)
     return Ensemble(models, saved["norm"])
 
 
 def train_member(seed, norm, train, val, epochs, batch=256):
     torch.manual_seed(seed)
-    model = ThresholdNet()
+    model = ThresholdNet(n_scalars=1 + len(norm.get("extra", [])))
     helper = Ensemble([model], norm)
     x, pw = helper.tensors(train)
     y = torch.tensor((train["y"] - norm["y_mean"]) / norm["y_std"], dtype=torch.float32)

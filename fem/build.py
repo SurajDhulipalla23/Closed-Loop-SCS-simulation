@@ -16,6 +16,8 @@ import numpy as np
 from fem import geometry, solve
 
 DATA_PATH = Path(__file__).parent / "data" / "fields.npz"
+DORSAL_HALF_PATH = Path(__file__).parent / "data" / "fields_dorsal_half.npz"
+DENSE_PATH = Path(__file__).parent / "data" / "fields_dense.npz"       # 5 MB, not kept in git
 DCSF_GRID = np.round(np.arange(1.5, 5.2501, 0.25), 3)
 
 
@@ -45,24 +47,35 @@ def contact_field(canal, fineness=1.0, ground_ends=True, **layer_options):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--out", type=Path, default=DATA_PATH)
+    parser.add_argument("--dorsal-half", action="store_true",
+                        help="fiber sites across the dorsal half of the cord instead of the block in the dorsal columns")
+    parser.add_argument("--dense", action="store_true",
+                        help="sixteen points in the cell of every dorsal-half site (validation/calibrate.py)")
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
+    out = args.out or (DENSE_PATH if args.dense else DORSAL_HALF_PATH if args.dorsal_half else DATA_PATH)
+    layout, extra = {}, {}
+    if args.dorsal_half or args.dense:
+        layout = dict(site_xd=geometry.dorsal_half_sites(), fine_half_width=4.0, fine_depth=3.4)
+    if args.dense:
+        layout["site_xd"], extra["cell"] = geometry.dense_sites()
 
     fields, distances = [], []
     for dcsf in DCSF_GRID:
         start = time.perf_counter()
-        canal = geometry.Canal(dcsf=float(dcsf))
+        canal = geometry.Canal(dcsf=float(dcsf), **layout)
         z, potential, stats = contact_field(canal)
         fields.append(potential)
         distances.append(canal.site_distances())
         print(f"dorsal CSF {dcsf:.2f} mm: {stats['elements'] / 1e6:.2f} M elements, "
               f"{stats['iterations']} iterations, {time.perf_counter() - start:.0f} s", flush=True)
 
-    sites = np.array([(x, depth) for depth in geometry.SITE_DEPTH for x in geometry.SITE_X])
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(args.out, dcsf_mm=DCSF_GRID, z_mm=z, potential_mv_per_ma=np.stack(fields),
-                        site_x_mm=sites[:, 0], site_depth_mm=sites[:, 1], site_distance_mm=np.stack(distances))
-    print(f"wrote {args.out} ({args.out.stat().st_size / 1e6:.2f} MB)")
+    sites = np.array(canal.site_xd)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(out, dcsf_mm=DCSF_GRID, z_mm=z, potential_mv_per_ma=np.stack(fields).astype(np.float32),
+                        site_x_mm=sites[:, 0], site_depth_mm=sites[:, 1], site_distance_mm=np.stack(distances),
+                        **extra)
+    print(f"wrote {out} ({out.stat().st_size / 1e6:.2f} MB)")
 
 
 if __name__ == "__main__":

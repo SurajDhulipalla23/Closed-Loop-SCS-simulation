@@ -33,7 +33,12 @@ committed, so everything downstream needs only numpy and scipy.
   interpolated between. The published model uses 2.0, 3.2 and 4.4 mm; those
   three are the postures every result here is reported at.
 - **Fibers:** 300, at 15 sites in a block of the dorsal columns (0.2 to 1.0 mm
-  from the midline, 0.2 to 1.8 mm below the surface), 20 per site.
+  from the midline, 0.2 to 1.8 mm below the surface), 20 per site. A second
+  set of fields covers 47 sites across the white matter of the dorsal half of
+  the cord, on the same 0.4 mm grid out to 3.8 mm from the midline and 2.6 mm
+  deep; [validation/](../validation/README.md) uses it to test what the
+  choice of population does. Where the two sets share a site, their fields
+  agree to 0.2% of the peak.
 - **Source:** 1 mA spread evenly over one contact, with the outside of the
   model grounded.
 
@@ -130,6 +135,8 @@ The retrained ensemble is `fem/results/model.pt`. The original in
 
 ```bash
 python -m fem.build                  # solve the fields: about 5 minutes
+python -m fem.build --dorsal-half    # the same for 47 sites across the dorsal half of the cord
+python -m fem.build --dense          # 737 points filling the cells of those sites (5 MB, not kept in git)
 python -m fem.thresholds             # NEURON thresholds of the population: about 3 minutes
 python -m fem.surrogate --simulate   # NEURON training data: about 10 minutes
 python -m fem.surrogate              # train and evaluate: about 35 minutes
@@ -137,7 +144,7 @@ python nerve_3D.py --condition near --field fem
 pytest tests/test_fem.py
 ```
 
-Only the first command needs gmsh, scikit-fem and pyamg.
+Only the `fem.build` commands need gmsh, scikit-fem and pyamg.
 
 ## Layout
 
@@ -145,9 +152,9 @@ Only the first command needs gmsh, scikit-fem and pyamg.
 |---|---|
 | `solve.py` | The solver: extruded mesh, assembly, sources, linear solve |
 | `geometry.py` | The cross-section, its tissues and its mesh |
-| `build.py` | Solves every posture and writes `data/fields.npz` |
+| `build.py` | Solves every posture and writes `data/fields.npz` (or `fields_dorsal_half.npz`, `fields_dense.npz`) |
 | `fields.py` | Reads the solved fields; any contact configuration by superposition |
-| `population.py` | The fiber population and its stimulus fields |
+| `population.py` | The fiber populations, their stimulus fields, and the weights that turn one population into another |
 | `thresholds.py`, `surrogate.py` | NEURON thresholds and the retrained surrogate |
 
 ## Limitations
@@ -166,9 +173,12 @@ Only the first command needs gmsh, scikit-fem and pyamg.
 - **A straight lead and an unchanging cross-section** are what make the
   shifted-copy shortcut exact. A curved or off-midline lead would need a full
   3D mesh.
-- **The fiber block is small and evenly populated:** 2 mm wide (mirrored),
-  1.8 mm deep. The published model spreads fibers over the whole dorsal half
-  of the cord.
+- **The default fiber block is small and evenly populated:** 2 mm wide
+  (mirrored), 1.8 mm deep. The published model spreads fibers over the whole
+  dorsal half of the cord, and that matters: see
+  [validation/](../validation/README.md#the-fiber-population). The calibrated
+  closed-loop results in [control/](../control/README.md#on-the-calibrated-model)
+  use the whole dorsal half.
 - **Quasi-static and resistive:** no capacitance, no frequency dependence.
 - **Posture changes only the CSF thickness.** The cord does not rotate or
   change shape.

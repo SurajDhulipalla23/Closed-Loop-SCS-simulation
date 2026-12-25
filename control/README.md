@@ -4,9 +4,19 @@ A feedback controller that adjusts the stimulus current after every pulse to
 hold the ECAP at a target while the spinal cord moves relative to the lead,
 compared with ordinary fixed-current stimulation.
 
-![Lead distance, stimulus current, ECAP and recruitment with and without feedback](results/closed_loop.png)
+![The scenario on the calibrated simulator: CSF thickness, stimulus current, ECAP and recruitment with and without feedback](results/calibrated/closed_loop.png)
+
+The controller was developed on two earlier models (the next sections) and
+then run on the model [calibrated to patient recordings](#on-the-calibrated-model),
+shown above. On that model a fixed current puts the ECAP above the patients'
+discomfort level on 30% of pulses, and the closed loop on 0.2%.
 
 ## Results
+
+![Lead distance, stimulus current, ECAP and recruitment with and without feedback](results/closed_loop.png)
+
+These first results use a uniform medium and a small block of Sweeney
+fibers. Currents and ECAPs are not on the patients' scale.
 
 One 60-second scenario at 50 pulses per second (3,000 pulses): the patient lies
 down, gets up, coughs and walks, with breathing and heartbeat throughout. The
@@ -128,6 +138,79 @@ recruited.
   at six operating points (three CSF thicknesses, two currents each) the
   number of fibers firing agrees within one and the ECAP within 1.2%.
 
+## On the calibrated model
+
+The same scenario on the simulator at the parameters the calibration to
+patient recordings gives
+([validation/README.md](../validation/README.md#calibration-to-the-patients)):
+MRG fibers across the dorsal half of the cord, guarded cathode, bipolar
+recording, the patients' biphasic pulse (200 µs per phase), 221,000 fibers
+with numbers falling 55% per µm of diameter, and a dorsal CSF thickness of
+4.1 mm seated and 1.9 mm lying down (`calibrated.py`). Nothing about the
+setup is borrowed from a published model any more:
+
+- **Target:** half the patients' median ECAP at discomfort, 9.7 µV.
+- **Programmed current:** the one that gives it when seated, 4.2 mA, 86% of
+  the current that reaches discomfort.
+- **Measurement noise:** 2 µV per pulse. This is an assumption, and it is a
+  fifth of the target.
+
+| | Fixed current | Fixed-step controller | Proportional-step controller |
+|---|---|---|---|
+| Pulses above the discomfort-level ECAP (19.4 µV) | 30.2% | 0.4% | **0.2%** |
+| Pulses within ±20% of target | 28.4% | 72.0% | **76.7%** |
+| RMS ECAP error | 1,103% | 26.4% | **20.7%** |
+| ECAP range | 3–283 µV | 2–26 µV | 1–24 µV |
+| Current range | 4.2 mA | 1.1–5.0 mA | 1.2–5.3 mA |
+| Fibers recruited | 0.1–20% | 0–1.1% | 0–1.0% |
+
+- **Lying down at a fixed current is far worse here than in the earlier
+  models.** The ECAP goes from 10 µV to over 200 µV, ten times the
+  discomfort level, because the calibrated cord moves 2.2 mm and the ECAP
+  threshold falls from 3.2 to 1.0 mA, well under the programmed 4.2 mA.
+  Sizes above the discomfort level are an extrapolation: the calibration
+  fits the growth curve only up to it.
+- **Feedback removes it.** The loop takes the current down to 1.3 mA and
+  the ECAP stays near the target.
+- **The loop is now limited by noise, not by speed.** On this model ECAPs
+  are a few microvolts, so a 2 µV measurement error is a 20% error. The
+  controller has to average, which means a lower gain:
+
+| Measurement noise per pulse | 0 µV | 1 µV | 2 µV | 5 µV |
+|---|---|---|---|---|
+| Best gain | 1.3 | 0.9 | 0.5 | 0.3 |
+| RMS ECAP error at that gain | 15.6% | 17.2% | 20.7% | 36.0% |
+
+- **Walking is the hard case.** The cord moves at about 2 Hz and the
+  low-gain loop only partly follows: the ECAP swings between about 4 and
+  20 µV with feedback, against 3 and 30 µV without.
+- **Percentage steps suit every posture again.** From 4.7 to 1.7 mm of CSF
+  the ECAP's growth per mA varies 6-fold and its growth per relative change
+  in current 1.5-fold. The fixed-step controller keeps its error under 30%
+  for gains of 0.15 to 0.4 only; the proportional-step controller from 0.2
+  to 1.1.
+- **A constant ECAP is close to a constant number of fibers here:** 0.45% of
+  them seated and 0.3% lying down, about 1,000 and 700 fibers. The six-fold
+  difference of the first model does not survive the layered field and the
+  bipolar recording.
+
+### Over the uncertainty of the calibration
+
+The calibration does not give one set of parameters but a distribution. The
+scenario was repeated on 200 simulators drawn from it, each with its own
+postures, fiber population, pulse width, programmed current and loop slope:
+
+| Median over 200 draws (90% interval) | Fixed current | Proportional-step controller |
+|---|---|---|
+| Pulses above the discomfort-level ECAP | 29.8% (27.9 to 31.2) | 0.1% (0.0 to 0.2) |
+| Pulses within ±20% of target | 32% (23 to 49) | 79% (73 to 84) |
+| RMS ECAP error | 865% (500 to 1,253) | 18% (16 to 21) |
+
+The conclusion does not depend on where in the calibrated range the patient
+sits. The size of the overshoot at a fixed current does: it varies 2.5-fold.
+
+![Gain sweep on the calibrated simulator](results/calibrated/gain_sweep.png)
+
 ## An Inceptiv-style loop
 
 The controllers above hold a target ECAP, the principle of Saluda's Evoke.
@@ -237,6 +320,8 @@ Sources: [Closed-loop SCS and sensing: now and in the future](https://academic.o
 ```bash
 python -m control.simulate                 # scenario, gain sweep and figures: about 2 minutes
 python -m control.simulate --model fem     # the same on the finite-element simulator
+python -m control.simulate --model calibrated   # on the calibrated simulator, with 200 posterior draws: about 15 minutes
+python -m control.calibrated               # rebuild the calibrated simulator from the calibration's cached thresholds
 python -m control.plant                    # rebuild the simulator: about 10 minutes, needs NEURON
 python -m control.plant_fem                # rebuild the finite-element simulator: about 5 minutes
 python -m control.plant_fem --reference    # full-model runs it is checked against: about 10 minutes
@@ -264,12 +349,19 @@ PyTorch.
   as the current that recruits 10% of fibers, after the published model; the
   Inceptiv experiment takes it as the ECAP threshold, after Medtronic's
   publications. In this model the first is 1.44 times the second.
-- **The simulators inherit the model's limits:** one fiber model, monophasic
-  pulses, and either an analytic field in a homogeneous medium or a schematic
-  finite-element anatomy. Each was checked against the full model at five or
-  six operating points only.
-- **Idealized measurement.** Gaussian noise of 5 µV, no stimulus artifact, no
-  dropped or corrupted measurements, and the ECAP is available one pulse later.
+- **The simulators inherit the model's limits:** an analytic field in a
+  homogeneous medium or a schematic finite-element anatomy, and for the
+  first two a single fiber model and monophasic pulses. Each was checked
+  against the full model at two to six operating points only.
+- **The calibrated simulator stands for a median patient** and is fitted
+  only up to the discomfort level. Its ECAPs above that, which is where
+  fixed current takes it, are extrapolated. The Inceptiv-style experiment
+  below has not been moved to it and still uses its own earlier simulator.
+- **Idealized measurement.** Gaussian noise (5 µV on ECAPs of 100 µV and
+  more in the first two models, 2 µV on ECAPs of 10 µV in the calibrated
+  one), no stimulus artifact, no dropped or corrupted measurements, and the
+  ECAP is available one pulse later. On the calibrated model the result
+  depends on the noise level, which was not taken from a device.
 - **The ±20% window and the 150% overstimulation level are modelling choices,**
   not clinical thresholds.
 - **A staircase plant.** With 300 simulated fibers the ECAP changes in small

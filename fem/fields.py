@@ -31,7 +31,16 @@ class FemField:
         self.site_x, self.site_depth = data["site_x_mm"], data["site_depth_mm"]
         self.site_distance = data["site_distance_mm"]          # (postures, sites), from the lead axis
         self.n_sites = len(self.site_x)
-        self._spline = CubicSpline(self.z, data["potential_mv_per_ma"], axis=2)
+        self.cell = data["cell"] if "cell" in data.files else None     # dense sites: the coarse site each belongs to
+        self._data = data["potential_mv_per_ma"]                       # (postures, sites, z)
+        self._splines = {}
+
+    def _between(self, site, j):
+        """Spline along z of one site at solved postures j and j + 1."""
+        key = (int(site), j)
+        if key not in self._splines:
+            self._splines[key] = CubicSpline(self.z, self._data[j:j + 2, site], axis=1)
+        return self._splines[key]
 
     def _posture(self, dcsf):
         if not self.dcsf[0] <= dcsf <= self.dcsf[-1]:
@@ -51,7 +60,7 @@ class FemField:
         total = np.zeros_like(z_mm)
         for offset, weight in contacts:
             at = np.clip(z_mm - offset, self.z[0], self.z[-1])
-            low, high = self._spline(at)[j:j + 2, site]
+            low, high = self._between(site, j)(at)
             total += weight * ((1 - f) * low + f * high)
         return total
 
@@ -66,6 +75,12 @@ class FemField:
         return (1 - f) * self.site_distance[j, site] + f * self.site_distance[j + 1, site]
 
 
-@lru_cache(maxsize=1)
-def load():
-    return FemField()
+DORSAL_HALF_PATH = Path(__file__).parent / "data" / "fields_dorsal_half.npz"
+DENSE_PATH = Path(__file__).parent / "data" / "fields_dense.npz"
+
+
+@lru_cache(maxsize=4)
+def load(path=DATA_PATH):
+    """The block of sites in the dorsal columns by default; DORSAL_HALF_PATH
+    has sites across the dorsal half of the cord."""
+    return FemField(path)
