@@ -1,0 +1,395 @@
+{
+  "setup": {
+    "perception_ma": 6.829999999999999,
+    "discomfort_ma": 8.879,
+    "discomfort_ecap_uv": 54.69848644652452,
+    "discomfort_recruited_pct": 5.0,
+    "below": {
+      "programmed_ma": 6.0786999999999995,
+      "upper_uv": 19.8312710206825,
+      "lower_uv": 9.91563551034125,
+      "ecap_at_rest_uv": 0.0
+    },
+    "above": {
+      "programmed_ma": 11.828461532592774,
+      "target_uv": 146.52493921486465,
+      "log_slope_uv": 307.98407582044854,
+      "max_ma": 35.48538459777832,
+      "multiple_of_perception": 1.7318391702185616,
+      "recruited_pct": 19.0
+    },
+    "rate_hz": 50.0,
+    "duration_s": 60.0,
+    "pulses": 3000,
+    "noise_uv": 5.0,
+    "baseline_csf_mm": 3.2,
+    "csf_min_mm": 1.8961597566648467,
+    "csf_max_mm": 3.525627162345451,
+    "down_pct": 5.0,
+    "up_pct": 1.0,
+    "above_band": {
+      "upper_uv": 161.1774331363511,
+      "lower_uv": 131.87244529337818
+    },
+    "stimulation": "guarded cathode",
+    "recording": "bipolar, 35 and 42 mm from the cathode"
+  },
+  "above_perception": {
+    "fixed_current": {
+      "rms_error_pct": 95.36734245506963,
+      "in_window_pct": 66.06666666666666,
+      "overstimulated_pct": 26.466666666666665,
+      "understimulated_pct": 0.0,
+      "ecap_min_uv": 90.89400751908207,
+      "ecap_max_uv": 467.8304023712862,
+      "recruited_min_pct": 11.666666666666666,
+      "recruited_max_pct": 50.66666666666667,
+      "current_min_ma": 11.828461532592774,
+      "current_max_ma": 11.828461532592774,
+      "ecap_mean_uv": 215.89138592827857,
+      "ecap_sd_uv": 121.30419872492773,
+      "at_programmed_current_pct": 100.0
+    },
+    "target_tracking": {
+      "rms_error_pct": 5.420603569261416,
+      "in_window_pct": 99.43333333333332,
+      "overstimulated_pct": 0.0,
+      "understimulated_pct": 0.0,
+      "ecap_min_uv": 84.92170781084407,
+      "ecap_max_uv": 203.8094192752087,
+      "recruited_min_pct": 7.000000000000001,
+      "recruited_max_pct": 25.0,
+      "current_min_ma": 4.622930811981405,
+      "current_max_ma": 14.420730463138108,
+      "ecap_mean_uv": 146.69103339229818,
+      "ecap_sd_uv": 7.940799215745351,
+      "at_programmed_current_pct": 0.03333333333333333
+    },
+    "thresholds_return_to_programmed": {
+      "rms_error_pct": 13.347776491779175,
+      "in_window_pct": 90.93333333333334,
+      "overstimulated_pct": 0.0,
+      "understimulated_pct": 0.8666666666666666,
+      "ecap_min_uv": 10.17993906820599,
+      "ecap_max_uv": 206.52771333721842,
+      "recruited_min_pct": 0.6666666666666667,
+      "recruited_max_pct": 22.666666666666664,
+      "current_min_ma": 4.25824615173341,
+      "current_max_ma": 11.828461532592774,
+      "ecap_mean_uv": 138.0541352391678,
+      "ecap_sd_uv": 17.62821197887326,
+      "at_programmed_current_pct": 37.4
+    },
+    "thresholds_may_exceed_programmed": {
+      "rms_error_pct": 12.994339696028284,
+      "in_window_pct": 91.06666666666666,
+      "overstimulated_pct": 0.0,
+      "understimulated_pct": 0.8666666666666666,
+      "ecap_min_uv": 10.179939068206096,
+      "ecap_max_uv": 206.5277133372192,
+      "recruited_min_pct": 0.6666666666666667,
+      "recruited_max_pct": 23.666666666666668,
+      "current_min_ma": 4.2582461517334185,
+      "current_max_ma": 12.656453839874349,
+      "ecap_mean_uv": 139.47474774943555,
+      "ecap_sd_uv": 17.686560805535933,
+      "at_programmed_current_pct": 6.766666666666667
+    }
+  },
+  "below_perception": {
+    "fixed_current": {
+      "above_discomfort_ecap_pct": 25.0,
+      "above_discomfort_recruitment_pct": 24.8,
+      "above_upper_threshold_pct": 25.966666666666665,
+      "ecap_max_uv": 232.11282578236086,
+      "ecap_mean_uv": 48.242979075644996,
+      "ecap_sd_uv": 83.66478613158719,
+      "recruited_max_pct": 20.666666666666668,
+      "at_programmed_current_pct": 100.0,
+      "mean_current_pct_of_programmed": 100.00000000000001,
+      "current_min_ma": 6.0786999999999995
+    },
+    "thresholds_return_to_programmed": {
+      "above_discomfort_ecap_pct": 0.03333333333333333,
+      "above_discomfort_recruitment_pct": 0.0,
+      "above_upper_threshold_pct": 1.0,
+      "ecap_max_uv": 55.24873139106799,
+      "ecap_mean_uv": 3.3072275181866364,
+      "ecap_sd_uv": 5.812554473750883,
+      "recruited_max_pct": 3.3333333333333335,
+      "at_programmed_current_pct": 72.39999999999999,
+      "mean_current_pct_of_programmed": 90.22966666666663,
+      "current_min_ma": 3.16092399999999
+    }
+  },
+  "step_sweep": [
+    {
+      "down_pct": 1.0,
+      "up_pct": 0.25,
+      "below_above_discomfort_ecap_pct": 0.2,
+      "below_at_programmed_current_pct": 68.89999999999999,
+      "above_in_window_pct": 83.96666666666667,
+      "above_overstimulated_pct": 0.33333333333333337
+    },
+    {
+      "down_pct": 1.0,
+      "up_pct": 0.5,
+      "below_above_discomfort_ecap_pct": 0.2,
+      "below_at_programmed_current_pct": 71.93333333333334,
+      "above_in_window_pct": 89.4,
+      "above_overstimulated_pct": 0.33333333333333337
+    },
+    {
+      "down_pct": 1.0,
+      "up_pct": 1.0,
+      "below_above_discomfort_ecap_pct": 0.2,
+      "below_at_programmed_current_pct": 73.06666666666666,
+      "above_in_window_pct": 92.4,
+      "above_overstimulated_pct": 0.33333333333333337
+    },
+    {
+      "down_pct": 1.0,
+      "up_pct": 2.0,
+      "below_above_discomfort_ecap_pct": 0.2,
+      "below_at_programmed_current_pct": 73.56666666666666,
+      "above_in_window_pct": 93.26666666666667,
+      "above_overstimulated_pct": 0.33333333333333337
+    },
+    {
+      "down_pct": 1.0,
+      "up_pct": 5.0,
+      "below_above_discomfort_ecap_pct": 0.2,
+      "below_at_programmed_current_pct": 73.8,
+      "above_in_window_pct": 94.16666666666667,
+      "above_overstimulated_pct": 0.33333333333333337
+    },
+    {
+      "down_pct": 2.0,
+      "up_pct": 0.25,
+      "below_above_discomfort_ecap_pct": 0.16666666666666669,
+      "below_at_programmed_current_pct": 67.73333333333333,
+      "above_in_window_pct": 81.63333333333334,
+      "above_overstimulated_pct": 0.23333333333333336
+    },
+    {
+      "down_pct": 2.0,
+      "up_pct": 0.5,
+      "below_above_discomfort_ecap_pct": 0.16666666666666669,
+      "below_at_programmed_current_pct": 71.43333333333334,
+      "above_in_window_pct": 88.6,
+      "above_overstimulated_pct": 0.23333333333333336
+    },
+    {
+      "down_pct": 2.0,
+      "up_pct": 1.0,
+      "below_above_discomfort_ecap_pct": 0.16666666666666669,
+      "below_at_programmed_current_pct": 72.8,
+      "above_in_window_pct": 92.26666666666667,
+      "above_overstimulated_pct": 0.23333333333333336
+    },
+    {
+      "down_pct": 2.0,
+      "up_pct": 2.0,
+      "below_above_discomfort_ecap_pct": 0.16666666666666669,
+      "below_at_programmed_current_pct": 73.5,
+      "above_in_window_pct": 93.10000000000001,
+      "above_overstimulated_pct": 0.23333333333333336
+    },
+    {
+      "down_pct": 2.0,
+      "up_pct": 5.0,
+      "below_above_discomfort_ecap_pct": 0.16666666666666669,
+      "below_at_programmed_current_pct": 73.7,
+      "above_in_window_pct": 94.8,
+      "above_overstimulated_pct": 0.23333333333333336
+    },
+    {
+      "down_pct": 5.0,
+      "up_pct": 0.25,
+      "below_above_discomfort_ecap_pct": 0.03333333333333333,
+      "below_at_programmed_current_pct": 66.2,
+      "above_in_window_pct": 78.2,
+      "above_overstimulated_pct": 0.0
+    },
+    {
+      "down_pct": 5.0,
+      "up_pct": 0.5,
+      "below_above_discomfort_ecap_pct": 0.03333333333333333,
+      "below_at_programmed_current_pct": 70.56666666666666,
+      "above_in_window_pct": 85.96666666666667,
+      "above_overstimulated_pct": 0.0
+    },
+    {
+      "down_pct": 5.0,
+      "up_pct": 1.0,
+      "below_above_discomfort_ecap_pct": 0.03333333333333333,
+      "below_at_programmed_current_pct": 72.39999999999999,
+      "above_in_window_pct": 90.93333333333334,
+      "above_overstimulated_pct": 0.0
+    },
+    {
+      "down_pct": 5.0,
+      "up_pct": 2.0,
+      "below_above_discomfort_ecap_pct": 0.03333333333333333,
+      "below_at_programmed_current_pct": 73.26666666666667,
+      "above_in_window_pct": 92.7,
+      "above_overstimulated_pct": 0.0
+    },
+    {
+      "down_pct": 5.0,
+      "up_pct": 5.0,
+      "below_above_discomfort_ecap_pct": 0.03333333333333333,
+      "below_at_programmed_current_pct": 73.83333333333333,
+      "above_in_window_pct": 93.7,
+      "above_overstimulated_pct": 0.0
+    },
+    {
+      "down_pct": 10.0,
+      "up_pct": 0.25,
+      "below_above_discomfort_ecap_pct": 0.0,
+      "below_at_programmed_current_pct": 66.0,
+      "above_in_window_pct": 74.63333333333333,
+      "above_overstimulated_pct": 0.0
+    },
+    {
+      "down_pct": 10.0,
+      "up_pct": 0.5,
+      "below_above_discomfort_ecap_pct": 0.0,
+      "below_at_programmed_current_pct": 70.56666666666666,
+      "above_in_window_pct": 82.53333333333333,
+      "above_overstimulated_pct": 0.0
+    },
+    {
+      "down_pct": 10.0,
+      "up_pct": 1.0,
+      "below_above_discomfort_ecap_pct": 0.0,
+      "below_at_programmed_current_pct": 72.39999999999999,
+      "above_in_window_pct": 88.26666666666667,
+      "above_overstimulated_pct": 0.0
+    },
+    {
+      "down_pct": 10.0,
+      "up_pct": 2.0,
+      "below_above_discomfort_ecap_pct": 0.0,
+      "below_at_programmed_current_pct": 73.16666666666667,
+      "above_in_window_pct": 90.76666666666667,
+      "above_overstimulated_pct": 0.0
+    },
+    {
+      "down_pct": 10.0,
+      "up_pct": 5.0,
+      "below_above_discomfort_ecap_pct": 0.0,
+      "below_at_programmed_current_pct": 73.8,
+      "above_in_window_pct": 91.73333333333333,
+      "above_overstimulated_pct": 0.0
+    },
+    {
+      "down_pct": 20.0,
+      "up_pct": 0.25,
+      "below_above_discomfort_ecap_pct": 0.0,
+      "below_at_programmed_current_pct": 63.0,
+      "above_in_window_pct": 59.56666666666667,
+      "above_overstimulated_pct": 0.0
+    },
+    {
+      "down_pct": 20.0,
+      "up_pct": 0.5,
+      "below_above_discomfort_ecap_pct": 0.0,
+      "below_at_programmed_current_pct": 69.56666666666666,
+      "above_in_window_pct": 73.8,
+      "above_overstimulated_pct": 0.0
+    },
+    {
+      "down_pct": 20.0,
+      "up_pct": 1.0,
+      "below_above_discomfort_ecap_pct": 0.0,
+      "below_at_programmed_current_pct": 72.1,
+      "above_in_window_pct": 80.33333333333333,
+      "above_overstimulated_pct": 0.0
+    },
+    {
+      "down_pct": 20.0,
+      "up_pct": 2.0,
+      "below_above_discomfort_ecap_pct": 0.0,
+      "below_at_programmed_current_pct": 73.1,
+      "above_in_window_pct": 84.83333333333334,
+      "above_overstimulated_pct": 0.0
+    },
+    {
+      "down_pct": 20.0,
+      "up_pct": 5.0,
+      "below_above_discomfort_ecap_pct": 0.0,
+      "below_at_programmed_current_pct": 73.66666666666667,
+      "above_in_window_pct": 87.13333333333333,
+      "above_overstimulated_pct": 0.0
+    }
+  ],
+  "plant_validation": [
+    {
+      "posture": "near",
+      "distance_mm": 2.0,
+      "current_ma": 6.2,
+      "fired": 55,
+      "n_fibers": 300,
+      "ecap_uv": 221.3287770237414,
+      "plant_fired": 55,
+      "plant_ecap_uv": 221.00795354399747,
+      "ecap_error_pct": -0.14495335132561626
+    },
+    {
+      "posture": "near",
+      "distance_mm": 2.0,
+      "current_ma": 10.3,
+      "fired": 128,
+      "n_fibers": 300,
+      "ecap_uv": 380.7310851972634,
+      "plant_fired": 127,
+      "plant_ecap_uv": 380.8611740921749,
+      "ecap_error_pct": 0.03416818325829851
+    },
+    {
+      "posture": "reference",
+      "distance_mm": 3.2,
+      "current_ma": 11.8,
+      "fired": 57,
+      "n_fibers": 300,
+      "ecap_uv": 146.82153827766496,
+      "plant_fired": 57,
+      "plant_ecap_uv": 146.2403088227453,
+      "ecap_error_pct": -0.39587478903840845
+    },
+    {
+      "posture": "reference",
+      "distance_mm": 3.2,
+      "current_ma": 19.7,
+      "fired": 135,
+      "n_fibers": 300,
+      "ecap_uv": 267.7487578090755,
+      "plant_fired": 134,
+      "plant_ecap_uv": 268.1658872559593,
+      "ecap_error_pct": 0.15579136586740816
+    },
+    {
+      "posture": "far",
+      "distance_mm": 4.4,
+      "current_ma": 20.4,
+      "fired": 62,
+      "n_fibers": 300,
+      "ecap_uv": 110.99273215143972,
+      "plant_fired": 61,
+      "plant_ecap_uv": 109.6168122495036,
+      "ecap_error_pct": -1.2396486465967915
+    },
+    {
+      "posture": "far",
+      "distance_mm": 4.4,
+      "current_ma": 33.9,
+      "fired": 148,
+      "n_fibers": 300,
+      "ecap_uv": 202.45095380180302,
+      "plant_fired": 146,
+      "plant_ecap_uv": 201.2126959008977,
+      "ecap_error_pct": -0.6116335229112146
+    }
+  ]
+}

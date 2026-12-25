@@ -36,6 +36,11 @@ FEM_LYING_DCSF = 2.0
 FEM_PROGRAMMED_FACTOR = 1.2
 FEM_MAX_FACTOR = 3.0       # current limit, as a multiple of the programmed current
 
+# Threshold controller: change in current per pulse, as a percentage of the
+# programmed current. Assumptions; see control/README.md.
+DOWN_PCT = 5.0
+UP_PCT = 1.0
+
 
 # --- posture scenario ------------------------------------------------------
 
@@ -56,6 +61,12 @@ def posture(t):
     d += 0.1 * np.sin(2 * np.pi * 0.25 * t)                      # breathing
     d += 0.03 * np.sin(2 * np.pi * 1.2 * t)                      # heartbeat
     return d
+
+
+def csf_scenario(t, baseline, lying=FEM_LYING_DCSF):
+    """The same scenario as dorsal CSF thickness [mm]: lying down takes it
+    from `baseline` to `lying`, and the smaller movements scale to match."""
+    return baseline + (baseline - lying) / 1.5 * (posture(t) - BASELINE_MM)
 
 
 # --- controllers -----------------------------------------------------------
@@ -106,6 +117,35 @@ class ProportionalStepController:
     def update(self, measured_uv):
         step = np.clip(self.step * (self.target - measured_uv), -0.5, 0.5)   # at most ~x1.65 per pulse
         self.current = float(np.clip(self.current * np.exp(step), MIN_MA, self.max))
+        return self.current
+
+
+class ThresholdController:
+    """Two thresholds on the ECAP instead of a target, the structure published
+    for Medtronic's Inceptiv: above `upper_uv` lower the current, below
+    `lower_uv` raise it, in between hold.
+
+    Each step is a fixed percentage of the programmed current. With
+    `ceiling_ma` left at the programmed current the loop only takes current
+    away and gives it back; with a higher ceiling it can also add current when
+    the ECAP is small. The published descriptions give no step sizes, so
+    `down_pct` and `up_pct` are assumptions.
+    """
+
+    def __init__(self, upper_uv, lower_uv, programmed_ma, down_pct=DOWN_PCT, up_pct=UP_PCT, ceiling_ma=None,
+                 floor_ma=MIN_MA):
+        if lower_uv > upper_uv:
+            raise ValueError("the lower threshold is above the upper threshold")
+        self.upper, self.lower, self.current = upper_uv, lower_uv, programmed_ma
+        self.down, self.up = programmed_ma * down_pct / 100, programmed_ma * up_pct / 100
+        self.ceiling = programmed_ma if ceiling_ma is None else ceiling_ma
+        self.floor = floor_ma
+
+    def update(self, measured_uv):
+        if measured_uv > self.upper:
+            self.current = max(self.floor, self.current - self.down)
+        elif measured_uv < self.lower:
+            self.current = min(self.ceiling, self.current + self.up)
         return self.current
 
 
@@ -264,7 +304,7 @@ def main():
     t = np.arange(0.0, DURATION_S, 1.0 / RATE_HZ)
     baseline = plant.baseline
     if fem:
-        distances = baseline + (baseline - FEM_LYING_DCSF) / 1.5 * (posture(t) - BASELINE_MM)
+        distances = csf_scenario(t, baseline)
         perception = float(np.quantile(plant.thresholds(baseline), 0.10, method="higher"))
         programmed = FEM_PROGRAMMED_FACTOR * perception
         max_ma = FEM_MAX_FACTOR * programmed

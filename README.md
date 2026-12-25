@@ -125,6 +125,14 @@ coughs and walks:
 - On a simulator built from the finite-element fields the result holds: 70% of
   pulses in the window with fixed current, 98% with feedback. The advantage of
   percentage steps over fixed steps is smaller there.
+- An Inceptiv-style rule, which acts on ECAP thresholds instead of holding a
+  target, is modelled on the same simulator. Programmed just below perception,
+  as that device usually is, fixed current drives the ECAP above the
+  discomfort level on 25% of pulses and the threshold rule on one pulse in
+  3,000. Programmed
+  above perception, holding a target keeps the ECAP steadier (99% of pulses in
+  the window against 91%). The rule's structure is published; its step sizes
+  are not, and are assumptions here.
 
 This is a simulation on a synthetic posture scenario. Details, the comparison
 with a simpler controller and the limitations are in
@@ -168,9 +176,11 @@ and what would fix each discrepancy are in
 `scs_mcp/` wraps the simulator, the surrogate and the controllers as an
 [MCP](https://modelcontextprotocol.io) server with six tools, so an assistant
 such as Claude can run sweeps, find the current for a target ECAP or
-recruitment, and test a controller by calling the model. For example, asked for
-a 150 µV ECAP it proposes 4.5 mA at the baseline posture and reports that the
-same current would give 262 µV if the cord moved 0.5 mm closer. Setup and the
+recruitment, and test a controller by calling the model. It runs on the
+finite-element simulator, with posture given as the thickness of the fluid
+layer. For example, asked for a 90 µV ECAP it proposes 14.3 mA at baseline and
+reports that the same current would give 142 µV if the fluid layer thinned by
+0.5 mm. Setup and the
 tool list are in [scs_mcp/README.md](scs_mcp/README.md). It is a research
 simulation, not a tool for programming a real stimulator.
 
@@ -202,13 +212,14 @@ simulation, not a tool for programming a real stimulator.
 ```bash
 pip install -r requirements.txt
 nrnivmodl                                              # compile sweeney.mod
-pytest                                                 # 84 tests, under a minute
+pytest                                                 # 99 tests, under a minute
 python nerve_3D.py --condition far --field analytic    # about 6 minutes
 python nerve_3D.py --condition near --field analytic --save ecap_near.png
 python nerve_3D.py --condition near --field fem --amp-ma -15   # layered field, about 6 minutes
 python -m surrogate.train --reuse                      # re-evaluate the saved surrogate
 python -m control.simulate                             # closed-loop experiment, about 2 minutes
 python -m control.simulate --model fem                 # the same on the finite-element simulator
+python -m control.inceptiv                             # Inceptiv-style threshold rule, about 2 minutes
 python -m validation.compare_posture                   # comparison with human recordings, under a minute
 python -m scs_mcp                                      # MCP server over stdio (see scs_mcp/README.md)
 ```
@@ -251,10 +262,13 @@ and [control/README.md](control/README.md).
 - **The finite-element anatomy is schematic** and its tissue conductivities
   were not checked against their sources. See [fem/README.md](fem/README.md).
 - **The controller is tested in simulation only,** on a synthetic posture
-  scenario with idealized ECAP measurements. It is not the Evoke's algorithm.
-- **The headline numbers and the MCP server still use the uniform medium.**
-  The finite-element versions of the simulator, the closed-loop run and the
-  patient comparison are reported alongside, not in place of them.
+  scenario with idealized ECAP measurements. It is not the Evoke's algorithm,
+  and the threshold rule is not the Inceptiv's: only that rule's structure is
+  published.
+- **The headline numbers still use the uniform medium.** The finite-element
+  versions of the simulator, the closed-loop run and the patient comparison
+  are reported alongside, not in place of them. The MCP server uses the
+  finite-element simulator.
 - **Simplified fibers.** Single-compartment nodes and ideal myelin, not a
   double-cable model such as MRG. The Sweeney parameters match the reference
   implementation in Duke's `dendra-models`, but the membrane responds too
