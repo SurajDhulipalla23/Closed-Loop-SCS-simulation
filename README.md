@@ -9,6 +9,9 @@ current to hold it at a target. This repository contains:
 - a **biophysical model** of that signal: a population of myelinated Aβ fibers
   in NEURON, stimulated by an extracellular field and recorded by a tripolar
   electrode;
+- a **finite-element model** of the spinal canal that gives the stimulation
+  field and the recording sensitivity for any thickness of the fluid layer
+  between the lead and the cord;
 - a **neural surrogate** that predicts fiber activation thresholds about 3,000
   times faster than the NEURON simulation it was trained on;
 - a **closed-loop controller** that holds the ECAP at a target through posture
@@ -18,10 +21,11 @@ current to hold it at a target. This repository contains:
 |---|---|
 | Fiber and ECAP model (`nerve_3D.py`) | Working, tested in CI |
 | Neural surrogate (`surrogate/`) | Working, tested in CI |
-| Finite-element field (COMSOL) | Included, but the exported field cannot activate the fibers; needs a re-run ([details](#known-limitations)) |
+| Finite-element field (`fem/`) | Working, checked against exact solutions, tested in CI |
+| Original COMSOL field | Included, but the exported field cannot activate the fibers; superseded by `fem/` ([details](#known-limitations)) |
 | Closed-loop controller (`control/`) | Working in simulation, tested in CI |
 | MCP server (`scs_mcp/`) | Working, tested in CI |
-| Comparison with human recordings (`validation/`) | Against published summary statistics from one study; agrees on threshold, not on recording-dependent quantities |
+| Comparison with human recordings (`validation/`) | Against published summary statistics from one study; agrees on how threshold changes with posture, not on how the ECAP grows |
 
 ## Results
 
@@ -40,10 +44,31 @@ recruiting 71% of the fibers to recruiting all of them.
 
 This is the variation a closed-loop stimulator corrects.
 
-These numbers use an analytic field (a point source in a homogeneous medium),
-not the finite-element model. The absolute ECAP amplitudes have not been
-validated against recordings, and the near-posture ECAP is larger both because
-more fibers fire and because the recording contacts are closer to them.
+These numbers use an analytic field (a point source in a homogeneous medium).
+The absolute ECAP amplitudes have not been validated against recordings, and
+the near-posture ECAP is larger both because more fibers fire and because the
+recording contacts are closer to them. The finite-element model below replaces
+this field with layered tissue.
+
+### A layered field model
+
+`fem/` solves the potential of one lead contact in a cross-section of the
+spinal canal (cord, cerebrospinal fluid, dura, epidural tissue, bone) with
+open-source tools, for 16 thicknesses of the fluid layer.
+
+- **Checked against exact solutions:** 0.1% median error for a point source in
+  uniform, direction-dependent and two-layer tissue. Mesh density, model
+  length and grounding each change the result by under 0.6%.
+- **The fluid layer shields the fibers.** At the same distance the layered
+  field drives them 0.4 times as hard as a point source in a uniform medium.
+  The first fibers fire at 4 mA with 2.0 mm of fluid and at 12 mA with 4.4 mm,
+  against about 1 and 2.7 mA before. Patients' medians are 2.0 and 4.5 mA, so
+  the model went from too excitable to not excitable enough.
+- **One solve covers every electrode configuration.** The cross-section is the
+  same at every level, so the field of any other contact is the same solution
+  shifted along the lead.
+
+Method, checks and limitations are in [fem/README.md](fem/README.md).
 
 ### Neural surrogate
 
@@ -63,6 +88,11 @@ error against NEURON on four held-out test sets:
   its error is also largest.
 - Fiber diameter never enters the model: in this fiber model the potentials at
   the nodes fully determine the threshold, which a test verifies in NEURON.
+- On the finite-element fields, which it had never seen, its median error on
+  the fiber population was 3.1%, with some cases off by 30%. Retraining with a
+  quarter more data from those fields brought that to 0.10% with no loss on
+  the original test sets, and cut the unseen-distance error above ten-fold
+  ([fem/README.md](fem/README.md)).
 
 Method, figures, baselines and limitations are in
 [surrogate/README.md](surrogate/README.md).
@@ -92,6 +122,9 @@ coughs and walks:
 - Holding the ECAP constant does not hold recruitment constant: with the cord
   close the controller reaches the target with about 15% of fibers, against 59%
   at baseline. The model overstates the size of this effect (see below).
+- On a simulator built from the finite-element fields the result holds: 70% of
+  pulses in the window with fixed current, 98% with feedback. The advantage of
+  percentage steps over fixed steps is smaller there.
 
 This is a simulation on a synthetic posture scenario. Details, the comparison
 with a simpler controller and the limitations are in
@@ -103,19 +136,28 @@ The model's posture effect was compared with ECAP growth curves from spinal
 cord stimulation patients, seated and supine, published by Brucker-Hahn et al.
 (*J Neural Eng* 2023).
 
-| Near posture relative to far | This model | Patients (12) |
-|---|---|---|
-| ECAP threshold | 64.7% lower | 65.7% lower (95% CI 59.1–73.0) |
-| ECAP growth rate | 290% higher | 178.5% higher (95% CI 157.1–202.7) |
+| Near posture relative to far | Uniform medium | Finite-element model | Patients (12) |
+|---|---|---|---|
+| ECAP threshold | 64.7% lower | 68.1% lower | 65.7% lower (95% CI 59.1–73.0) |
+| ECAP growth rate | 290% higher | 433% higher | 178.5% higher (95% CI 157.1–202.7) |
+
+The finite-element column is for 4.4 against 2.0 mm of fluid, the pair used in
+the paper's own model, which gives 71.9% lower and 232% higher.
 
 ![Rise in growth rate against drop in threshold for this model, the published model and patients](validation/results/posture_comparison.png)
 
-- The drop in threshold agrees. The rise in growth rate is overstated about
-  1.4 times, because the homogeneous medium makes the recording too sensitive
-  to distance.
-- Absolute ECAPs are 4 to 10 times larger than the patients' medians.
-- The fibers respond too quickly to pulse width: a chronaxie of 24 µs against a
-  patient median of 258 µs.
+- **The drop in threshold agrees** in both versions. The finite-element model
+  is within 5 percentage points of the published model at all three pairs of
+  fluid thickness, with nothing fitted.
+- **The rise in growth rate is overstated in both.** The layered field was
+  expected to fix this and did not. A fiber's recorded signal grows too fast as
+  the cord approaches; the fiber model's brief action potential explains part
+  of it, and the small block of fibers simulated is the untested lead for the
+  rest.
+- **Absolute growth rates improved:** 7 to 38 µV/mA in the finite-element
+  model, inside the patients' range, against 80 to 311 before.
+- **The fibers respond too quickly to pulse width** in both: a chronaxie of
+  about 25 µs against a patient median of 258 µs.
 
 This compares summary statistics from one paper, not raw recordings. Details
 and what would fix each discrepancy are in
@@ -135,39 +177,47 @@ simulation, not a tool for programming a real stimulator.
 ## How the model works
 
 1. **Field.** The extracellular potential along each fiber for 1 mA of
-   stimulus, from an analytic point source (`--field analytic`) or from a
-   COMSOL line export (`--field comsol`).
-2. **Fibers.** 100 fibers at each of three electrode distances. Diameters are
+   stimulus, from an analytic point source (`--field analytic`), the
+   finite-element model (`--field fem`) or a COMSOL line export
+   (`--field comsol`).
+2. **Fibers.** 100 fibers at each of three electrode distances, or 20 at each
+   of 15 sites in the dorsal columns with `--field fem`. Diameters are
    drawn from N(9, 1) µm limited to 6–12 µm. Each fiber is a chain of nodes of
    Ranvier with the Sweeney et al. (1987) mammalian sodium and leak currents
    (`sweeney.mod`), joined by perfectly insulated internodes 100 fiber
    diameters long.
 3. **Stimulus.** The field is applied as a rectangular pulse and scaled by the
    stimulus current.
-4. **Recording.** Each node's membrane current is treated as a point source in
-   a homogeneous medium. A tripolar electrode 35 mm from the stimulus records
-   the centre contact minus the mean of two reference contacts 4 mm either
-   side. The sum over fibers, scaled to 30,000 dorsal column fibers, is the
-   ECAP; its amplitude is measured from the N1 trough to the P2 peak.
+4. **Recording.** A tripolar electrode 35 mm from the stimulus records the
+   centre contact minus the mean of two reference contacts. With the analytic
+   field each node's membrane current is a point source in a homogeneous
+   medium and the references are 4 mm either side; with `--field fem` the
+   recording goes through the layered tissue by reciprocity and the references
+   are the neighbouring contacts, 7 mm either side. The sum over fibers, scaled
+   to 30,000 dorsal column fibers, is the ECAP; its amplitude is measured from
+   the N1 trough to the P2 peak.
 
 ## Quick start
 
 ```bash
 pip install -r requirements.txt
 nrnivmodl                                              # compile sweeney.mod
-pytest                                                 # 61 tests, under a minute
+pytest                                                 # 84 tests, under a minute
 python nerve_3D.py --condition far --field analytic    # about 6 minutes
 python nerve_3D.py --condition near --field analytic --save ecap_near.png
+python nerve_3D.py --condition near --field fem --amp-ma -15   # layered field, about 6 minutes
 python -m surrogate.train --reuse                      # re-evaluate the saved surrogate
 python -m control.simulate                             # closed-loop experiment, about 2 minutes
-python -m validation.compare_posture                   # comparison with human recordings, seconds
+python -m control.simulate --model fem                 # the same on the finite-element simulator
+python -m validation.compare_posture                   # comparison with human recordings, under a minute
 python -m scs_mcp                                      # MCP server over stdio (see scs_mcp/README.md)
 ```
 
 Add `--n-per-site 10` to `nerve_3D.py` for a run that takes seconds, and
-`--help` for the other options. Commands for regenerating the surrogate's
-dataset, retraining it and rebuilding the fast simulator are in
-[surrogate/README.md](surrogate/README.md) and [control/README.md](control/README.md).
+`--help` for the other options. Commands for solving the fields, regenerating
+the surrogate's dataset, retraining it and rebuilding the fast simulators are
+in [fem/README.md](fem/README.md), [surrogate/README.md](surrogate/README.md)
+and [control/README.md](control/README.md).
 
 ## Repository layout
 
@@ -175,11 +225,12 @@ dataset, retraining it and rebuilding the fast simulator are in
 |---|---|
 | `nerve_3D.py` | Fiber population, stimulation and ECAP recording |
 | `sweeney.mod` | Node of Ranvier membrane mechanism for NEURON |
+| `fem/` | Finite-element field model: solver, geometry, solved fields, retrained surrogate and write-up |
 | `surrogate/` | Surrogate code, dataset, trained ensemble, results and write-up |
 | `control/` | Fast ECAP simulator, controllers, posture scenario, results and write-up |
 | `validation/` | Comparison with published human ECAP recordings, results and write-up |
 | `scs_mcp/` | MCP server exposing the model as tools for an assistant |
-| `tests/` | Physics checks for the model; tests for the surrogate, controller, comparison and MCP server |
+| `tests/` | Physics checks for the model; tests for the field solver, surrogate, controller, comparison and MCP server |
 | `515Project.mph` | COMSOL model of the lower thoracic spinal cord and lead |
 | `Fiber*.csv`, `fiber*.csv` | COMSOL potential along three fiber paths, far and near postures |
 | `Electric*.csv` | Other COMSOL field exports; not used by the current code |
@@ -195,18 +246,23 @@ dataset, retraining it and rebuilding the fast simulator are in
   path. The cause is in the COMSOL geometry: the model is only 10 mm long and
   each electrode is a solid metal cylinder running its full length, so the
   current spreads evenly along it and the field does not vary along the cord.
-  Fixing it needs a COMSOL re-run with a much longer axial domain, short
-  contacts on an insulating lead body, and exports that span the whole fiber.
+  The open-source model in `fem/` replaces it, with a long domain and short
+  contacts on an insulating lead. The COMSOL file itself is unchanged.
+- **The finite-element anatomy is schematic** and its tissue conductivities
+  were not checked against their sources. See [fem/README.md](fem/README.md).
 - **The controller is tested in simulation only,** on a synthetic posture
   scenario with idealized ECAP measurements. It is not the Evoke's algorithm.
-- **Recording ignores tissue layers.** It uses a homogeneous medium rather than
-  the finite-element model.
+- **The headline numbers and the MCP server still use the uniform medium.**
+  The finite-element versions of the simulator, the closed-loop run and the
+  patient comparison are reported alongside, not in place of them.
 - **Simplified fibers.** Single-compartment nodes and ideal myelin, not a
   double-cable model such as MRG. The Sweeney parameters match the reference
   implementation in Duke's `dendra-models`, but the membrane responds too
-  quickly to pulse width (chronaxie 24 µs against about 258 µs in patients).
+  quickly to pulse width (chronaxie about 25 µs against 258 µs in patients).
 - **ECAPs are too large and too sensitive to distance** compared with patient
-  recordings, a consequence of the homogeneous medium.
+  recordings, in the finite-element model as well as the uniform medium.
+- **Thresholds are off in both directions:** about half the patients' in the
+  uniform medium, 2 to 3 times the patients' in the finite-element model.
 - **One pulse shape.** Monophasic and rectangular; clinical pulses are
   biphasic or triphasic.
 

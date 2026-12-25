@@ -272,5 +272,258 @@
       "chronaxie_us": 668.5,
       "rheobase_ma": 0.6
     }
+  },
+  "finite_element": {
+    "postures": {
+      "2": {
+        "distance_mm": 2.0,
+        "ecap_threshold_ma": 4.02,
+        "growth_rate_uv_per_ma": 37.50441663642963,
+        "sweep_top_ma": 8.5,
+        "ecap_at_top_uv": 152.35859919652253,
+        "recruited_at_top_pct": 26.333333333333332
+      },
+      "3.2": {
+        "distance_mm": 3.2,
+        "ecap_threshold_ma": 7.629999999999999,
+        "growth_rate_uv_per_ma": 14.551126806803707,
+        "sweep_top_ma": 15.64,
+        "ecap_at_top_uv": 108.77450398033346,
+        "recruited_at_top_pct": 29.666666666666668
+      },
+      "4.4": {
+        "distance_mm": 4.4,
+        "ecap_threshold_ma": 12.609999999999998,
+        "growth_rate_uv_per_ma": 7.031689548780571,
+        "sweep_top_ma": 24.5,
+        "ecap_at_top_uv": 77.61317218573633,
+        "recruited_at_top_pct": 32.33333333333333
+      }
+    },
+    "pairs": {
+      "3.2 to 2.0 mm": {
+        "ecap_threshold_lower_pct": 47.3132372214941,
+        "growth_rate_higher_pct": 157.74235311380556,
+        "published_ecap_threshold_lower_pct": 50.0,
+        "published_growth_rate_higher_pct": 92.5,
+        "scaling_only_growth_rate_higher_pct": 89.80099502487559
+      },
+      "4.4 to 3.2 mm": {
+        "ecap_threshold_lower_pct": 39.49246629659,
+        "growth_rate_higher_pct": 106.93642268844403,
+        "published_ecap_threshold_lower_pct": 43.85176866928692,
+        "published_growth_rate_higher_pct": 72.41379310344827,
+        "scaling_only_growth_rate_higher_pct": 65.26867627785057
+      },
+      "4.4 to 2.0 mm": {
+        "ecap_threshold_lower_pct": 68.12053925455987,
+        "growth_rate_higher_pct": 433.3628052867267,
+        "published_ecap_threshold_lower_pct": 71.92588433464347,
+        "published_growth_rate_higher_pct": 231.8965517241379,
+        "scaling_only_growth_rate_higher_pct": 213.68159203980102
+      }
+    },
+    "sweep_from_thickest": [
+      {
+        "ecap_threshold_lower_pct": 3.568596352101505,
+        "growth_rate_higher_pct": 6.05247874307302,
+        "dcsf_mm": 4.3
+      },
+      {
+        "ecap_threshold_lower_pct": 7.216494845360833,
+        "growth_rate_higher_pct": 12.006969347308495,
+        "dcsf_mm": 4.2
+      },
+      {
+        "ecap_threshold_lower_pct": 10.864393338620138,
+        "growth_rate_higher_pct": 18.18157001207803,
+        "dcsf_mm": 4.1
+      },
+      {
+        "ecap_threshold_lower_pct": 14.512291831879464,
+        "growth_rate_higher_pct": 24.618454221990604,
+        "dcsf_mm": 4.0
+      },
+      {
+        "ecap_threshold_lower_pct": 17.842981760507538,
+        "growth_rate_higher_pct": 32.14293507102959,
+        "dcsf_mm": 3.9
+      },
+      {
+        "ecap_threshold_lower_pct": 21.17367168913561,
+        "growth_rate_higher_pct": 40.339475311979434,
+        "dcsf_mm": 3.8
+      },
+      {
+        "ecap_threshold_lower_pct": 24.42505947660586,
+        "growth_rate_higher_pct": 49.22835846765254,
+        "dcsf_mm": 3.7
+      },
+      {
+        "ecap_threshold_lower_pct": 27.5178429817605,
+        "growth_rate_higher_pct": 59.2296931970067,
+        "dcsf_mm": 3.6
+      },
+      {
+        "ecap_threshold_lower_pct": 30.610626486915148,
+        "growth_rate_higher_pct": 69.88546923818564,
+        "dcsf_mm": 3.5
+      },
+      {
+        "ecap_threshold_lower_pct": 33.54480570975416,
+        "growth_rate_higher_pct": 81.50624257135628,
+        "dcsf_mm": 3.4
+      },
+      {
+        "ecap_threshold_lower_pct": 36.55828707375098,
+        "growth_rate_higher_pct": 93.67611210871856,
+        "dcsf_mm": 3.3
+      },
+      {
+        "ecap_threshold_lower_pct": 39.49246629659,
+        "growth_rate_higher_pct": 106.93642268844403,
+        "dcsf_mm": 3.2
+      },
+      {
+        "ecap_threshold_lower_pct": 42.34734337827122,
+        "growth_rate_higher_pct": 121.13256511111116,
+        "dcsf_mm": 3.1
+      },
+      {
+        "ecap_threshold_lower_pct": 45.1229183187946,
+        "growth_rate_higher_pct": 137.064236238457,
+        "dcsf_mm": 3.0
+      },
+      {
+        "ecap_threshold_lower_pct": 47.73988897700237,
+        "growth_rate_higher_pct": 154.94640924136914,
+        "dcsf_mm": 2.9
+      },
+      {
+        "ecap_threshold_lower_pct": 50.27755749405234,
+        "growth_rate_higher_pct": 175.01377192664705,
+        "dcsf_mm": 2.8
+      },
+      {
+        "ecap_threshold_lower_pct": 52.8945281522601,
+        "growth_rate_higher_pct": 195.37282391110477,
+        "dcsf_mm": 2.7
+      },
+      {
+        "ecap_threshold_lower_pct": 55.19429024583664,
+        "growth_rate_higher_pct": 220.18454808396385,
+        "dcsf_mm": 2.6
+      },
+      {
+        "ecap_threshold_lower_pct": 57.57335448057097,
+        "growth_rate_higher_pct": 246.2739601910676,
+        "dcsf_mm": 2.5
+      },
+      {
+        "ecap_threshold_lower_pct": 59.79381443298969,
+        "growth_rate_higher_pct": 276.4016560874753,
+        "dcsf_mm": 2.4
+      },
+      {
+        "ecap_threshold_lower_pct": 62.014274385408406,
+        "growth_rate_higher_pct": 308.87676291255036,
+        "dcsf_mm": 2.3
+      },
+      {
+        "ecap_threshold_lower_pct": 64.0761300555115,
+        "growth_rate_higher_pct": 346.82924460872187,
+        "dcsf_mm": 2.2
+      },
+      {
+        "ecap_threshold_lower_pct": 66.13798572561458,
+        "growth_rate_higher_pct": 386.9372481338379,
+        "dcsf_mm": 2.1
+      },
+      {
+        "ecap_threshold_lower_pct": 68.12053925455987,
+        "growth_rate_higher_pct": 433.3628052867267,
+        "dcsf_mm": 2.0
+      },
+      {
+        "ecap_threshold_lower_pct": 70.02379064234734,
+        "growth_rate_higher_pct": 484.7801761578804,
+        "dcsf_mm": 1.9
+      },
+      {
+        "ecap_threshold_lower_pct": 71.847739888977,
+        "growth_rate_higher_pct": 543.0983158643119,
+        "dcsf_mm": 1.8
+      },
+      {
+        "ecap_threshold_lower_pct": 73.67168913560667,
+        "growth_rate_higher_pct": 608.2378371130759,
+        "dcsf_mm": 1.7
+      },
+      {
+        "ecap_threshold_lower_pct": 75.3370340999207,
+        "growth_rate_higher_pct": 685.59566903291,
+        "dcsf_mm": 1.6
+      },
+      {
+        "ecap_threshold_lower_pct": 77.08168120539254,
+        "growth_rate_higher_pct": 767.3778760304724,
+        "dcsf_mm": 1.5
+      }
+    ],
+    "wider_sweep_check": {
+      "ecap_threshold_lower_pct": 69.02985074626866,
+      "growth_rate_higher_pct": 423.1861109386221
+    },
+    "recruitment_at_equal_ecap": [
+      {
+        "ecap_uv": 13.165154633790557,
+        "far_recruited_pct": 3.0,
+        "near_recruited_pct": 1.3333333333333335,
+        "far_current_ma": 15.15379981994629,
+        "near_current_ma": 4.717430591618265,
+        "far_over_near": 2.2499999999999996,
+        "published_far_over_near": 1.762962962962963,
+        "published_far_recruited_pct": 2.3800000000000003
+      },
+      {
+        "ecap_uv": 72.29581998130598,
+        "far_recruited_pct": 28.999999999999996,
+        "near_recruited_pct": 7.666666666666666,
+        "far_current_ma": 23.217798995971684,
+        "near_current_ma": 5.685967445378044,
+        "far_over_near": 3.782608695652174,
+        "published_far_over_near": 1.9406952965235174,
+        "published_far_recruited_pct": 28.470000000000002
+      }
+    ],
+    "strength_duration": {
+      "rheobase_ma": 8.793604960949967,
+      "chronaxie_us": 24.918178485917647,
+      "thresholds": {
+        "pulse_width_ms": [
+          0.09,
+          0.12,
+          0.15,
+          0.2,
+          0.3
+        ],
+        "fibers": 300,
+        "dcsf_mm": 3.2,
+        "threshold_ma_at_10pct": [
+          11.48882566881961,
+          10.621224420084085,
+          10.143417754227508,
+          9.766112758162341,
+          9.582756336015109
+        ],
+        "threshold_ma_median": [
+          22.093527286362278,
+          20.31478388651186,
+          19.374850582343456,
+          18.62873896076048,
+          18.20508446593076
+        ]
+      }
+    }
   }
 }

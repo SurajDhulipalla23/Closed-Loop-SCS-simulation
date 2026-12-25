@@ -6,10 +6,18 @@ patients. The reference is Brucker-Hahn et al., *J Neural Eng* 2023
 open-access study of ECAP growth curves in spinal cord stimulation patients,
 seated and supine, with its own computational model.
 
-The model gets the drop in threshold right and overstates everything that
-depends on how the ECAP is recorded.
+Two versions of the model are compared: the original, with a point source in a
+uniform medium, and one with the layered finite-element field of
+[fem/](../fem/README.md).
 
-![Rise in growth rate against drop in threshold for this model, the published model and patients](results/posture_comparison.png)
+- Both get the drop in threshold with posture right.
+- Both overstate how much steeper the ECAP grows when the cord is close. The
+  layered field was expected to fix this and did not.
+- The layered field does bring the absolute growth rates into the range seen
+  in patients, and overshoots on thresholds: too low before, too high now.
+- Neither changes the response to pulse width, which is far too fast.
+
+![Rise in growth rate against drop in threshold for both versions of this model, the published model and patients](results/posture_comparison.png)
 
 ## What was compared
 
@@ -25,7 +33,7 @@ swept as in the paper's model: up to 1.4 times the current that recruits 10% of
 the fibers. The model's far and near postures (lead 5.0 and 3.5 mm from the
 fibers) stand in for seated and supine.
 
-## Results
+## Results: uniform medium
 
 | Near posture relative to far | This model | Patients (12, mixed-model estimate) | Published model (CSF 4.4 to 2.0 mm) |
 |---|---|---|---|
@@ -40,9 +48,9 @@ fibers) stand in for seated and supine.
 - **Why.** If a posture change did nothing but rescale the current each fiber
   needs, a 64.7% lower threshold would come with a 183% higher growth rate (the
   dashed line in the figure). The patients sit on that line. This model sits
-  above it because its recording is also more sensitive when the cord is close:
-  in a homogeneous medium, a fiber's recorded signal falls off steeply with
-  distance from the recording contacts. Patients show no such extra gain.
+  above it because each fiber's recorded signal is also larger when the cord
+  is close. An earlier version of this page blamed the uniform medium for
+  that. The finite-element model below shows the layers are not the cause.
 
 The paper's medians for the same 12 patients give a smaller change (threshold
 4.5 to 2.0 mA, 56% lower; growth rate 18.4 to 32.0 µV/mA, 74% higher). The
@@ -87,6 +95,85 @@ The model's fibers respond far too quickly. Lengthening the pulse from 90 to
 Sweeney membrane has a time constant of about 20 µs, so this is a property of
 the fiber model, not of the field.
 
+## Results: finite-element model
+
+Posture here is the thickness of the CSF between the dura and the cord, at the
+three values the published model uses, so the two models can be compared pair
+by pair. Which thicknesses correspond to seated and supine in the patients is
+not known.
+
+| CSF thickness | ECAP threshold: this model | published model | Growth rate: this model | published model |
+|---|---|---|---|---|
+| 3.2 to 2.0 mm | 47.3% lower | 50.0% lower | 158% higher | 92.5% higher |
+| 4.4 to 3.2 mm | 39.5% lower | 43.9% lower | 107% higher | 72.4% higher |
+| 4.4 to 2.0 mm | 68.1% lower | 71.9% lower | 433% higher | 232% higher |
+
+For reference, the patients' seated-to-supine change is 65.7% lower and 178.5%
+higher.
+
+- **Threshold drop: within 5 percentage points of the published model** for
+  all three pairs, with nothing fitted: the geometry and the three thicknesses
+  were fixed before the comparison.
+- **Growth rate: still overstated,** by 1.5 to 1.9 times relative to the
+  published model, and more than in the uniform medium for a similar
+  threshold drop.
+- **What was tested.** The layered tissue is now in the model, for both
+  stimulation and recording, and the excess remains, so the uniform medium was
+  not the cause. A single fiber's recorded signal is 1.7 times larger at
+  2.0 mm of CSF than at 3.2 mm, and 2.7 times larger than at 4.4 mm; the
+  published model's fiber counts imply about 1.9 for the latter. Recording
+  between two contacts instead of three, or stretching the action potential
+  four-fold in space as a slower membrane would, each changes those factors by
+  under 10%. Both together bring the 2.7 down to 2.2
+  (`python -m validation.recording_gain`). So this fiber model's brief action
+  potential and the recording configuration explain part of the excess, not
+  all of it.
+- **What is left.** Per recruited fiber, this model's signal matches the
+  published model's at 4.4 mm of CSF (8.3 against 8.8 nV with about 29% of
+  fibers recruited) and is 40% larger at 2.0 mm (24 against 17 nV with about
+  15% recruited). The published model spreads its fibers over the whole dorsal
+  half of the cord; this one uses a block 2 mm wide and 1.8 mm deep. A wider
+  population would recruit proportionally fewer extra fibers when the cord is
+  close, which lowers the growth rate there. That is the leading explanation
+  for the rest and it has not been tested.
+
+### Absolute values
+
+| | This model, CSF 4.4 / 3.2 / 2.0 mm | Patients, seated / supine (medians) |
+|---|---|---|
+| ECAP threshold | 12.6 / 7.6 / 4.0 mA | 4.5 / 2.0 mA |
+| Growth rate | 7.0 / 14.6 / 37.5 µV/mA | 18.4 / 32.0 µV/mA |
+
+- **Growth rates are now inside the patients' range** (0.8 to 171.7 µV/mA) at
+  every thickness and bracket the two medians. In the uniform medium they were
+  4 to 10 times too high.
+- **Thresholds are now 2 to 3 times the patients',** where the uniform medium
+  gave about half. With 2.0 or 3.2 mm of CSF the layered field drives the
+  fibers 0.4 times as hard as a point source at the same distance, and this
+  fiber model is probably less excitable than the one the published model
+  uses. The pulse also differs: one contact against a distant
+  return here, a guarded cathode in the patients.
+- **ECAPs are still large:** 78 to 152 µV at the top of the sweep, against a
+  patient median of 19 µV at the discomfort threshold. Most of that is how many
+  fibers the simulated sample stands for: 30,000 here, 10,000 in the published
+  model.
+
+### Recruitment at equal ECAP
+
+| At equal ECAP, CSF 4.4 against 2.0 mm | This model | Published model |
+|---|---|---|
+| 29% of fibers recruited at 4.4 mm | 7.7% at 2.0 mm, ratio 3.8 | 14.7%, ratio 1.9 |
+| 3% of fibers recruited at 4.4 mm | 1.3% at 2.0 mm, ratio 2.3 | ratio 1.8 |
+
+Better than the uniform medium's ratio of 5.8, still about twice the published
+model's, for the same reason as the growth rate.
+
+### Pulse width
+
+The chronaxie is 25 µs, against 24 µs in the uniform medium and 258 µs in
+patients. The field does not change it, as expected for a property of the
+fiber's membrane.
+
 ## What this does and does not show
 
 - It is a comparison of **summary statistics from one paper**, not of raw
@@ -95,25 +182,31 @@ the fiber model, not of the field.
   stimulus-artifact term, and its percentages come from a mixed-effects model
   across pulse widths of 100–200 µs. The model here uses one 100 µs monophasic
   pulse from a point source; the patients had biphasic guarded-cathode pulses.
-- Which lead-to-fiber distances correspond to seated and supine is not known
-  for these patients. The paper's own model varies the CSF thickness from 4.4
-  to 2.0 mm.
+- Which lead-to-fiber distances or CSF thicknesses correspond to seated and
+  supine is not known for these patients. The paper's own model uses 3.2 mm as
+  its reference and varies the thickness between 2.0 and 4.4 mm.
+- The tissue conductivities in the finite-element model were not checked
+  against their sources (see [fem/README.md](../fem/README.md)).
 - With 300 simulated fibers the growth curve has steps; widening the sweep to
   twice the 10% current changes the two headline numbers by less than 6
   percentage points (65.4% and 295%).
 
 ## What would fix the discrepancies
 
-- **Recording gain and ECAP size:** a volume conductor with a CSF layer for
-  both stimulation and recording, in place of the homogeneous medium. This is
-  what the COMSOL re-run would provide.
-- **Chronaxie:** a fiber model with realistic membrane dynamics, such as MRG.
+- **Growth-rate rise and recruitment at equal ECAP:** a fiber population
+  spread over the whole dorsal half of the cord with realistic densities, as
+  in the published model (untested), and a fiber model with a longer action
+  potential (partly tested above).
+- **Thresholds and chronaxie:** a fiber model with realistic membrane
+  dynamics, such as MRG, and the clinical pulse (biphasic, guarded cathode).
+- **ECAP size:** the number of fibers the sample stands for, which is an
+  assumption here, not a measurement.
 
 ## Reproduce
 
 ```bash
-python -m validation.compare_posture                       # seconds; needs only numpy and matplotlib
-python -m validation.compare_posture --strength-duration   # also re-runs the NEURON thresholds, about 3 minutes
+python -m validation.compare_posture                       # under a minute; needs only numpy, scipy and matplotlib
+python -m validation.compare_posture --strength-duration   # also re-runs the NEURON thresholds, about 8 minutes
 ```
 
 The published numbers are in `data/brucker_hahn_2023.json`, transcribed from

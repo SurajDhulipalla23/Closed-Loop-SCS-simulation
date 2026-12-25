@@ -1,0 +1,50 @@
+[
+  {
+    "posture": "near",
+    "distance_mm": 2.0,
+    "current_ma": 7.3,
+    "fired": 56,
+    "n_fibers": 300,
+    "ecap_uv": 131.80804539321122
+  },
+  {
+    "posture": "near",
+    "distance_mm": 2.0,
+    "current_ma": 12.1,
+    "fired": 132,
+    "n_fibers": 300,
+    "ecap_uv": 215.7039051718171
+  },
+  {
+    "posture": "reference",
+    "distance_mm": 3.2,
+    "current_ma": 13.4,
+    "fired": 62,
+    "n_fibers": 300,
+    "ecap_uv": 88.94532951950202
+  },
+  {
+    "posture": "reference",
+    "distance_mm": 3.2,
+    "current_ma": 22.3,
+    "fired": 156,
+    "n_fibers": 300,
+    "ecap_uv": 153.8607047983132
+  },
+  {
+    "posture": "far",
+    "distance_mm": 4.4,
+    "current_ma": 21.0,
+    "fired": 65,
+    "n_fibers": 300,
+    "ecap_uv": 59.48302104610598
+  },
+  {
+    "posture": "far",
+    "distance_mm": 4.4,
+    "current_ma": 35.0,
+    "fired": 188,
+    "n_fibers": 300,
+    "ecap_uv": 108.68705003068678
+  }
+]

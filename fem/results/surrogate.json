@@ -1,0 +1,168 @@
+{
+  "n": {
+    "point_source_train": 9600,
+    "finite_element_train": 2400,
+    "id_test": 1200,
+    "ood_tripolar": 1500,
+    "ood_far": 1500,
+    "ood_diameter": 1500,
+    "fem_test": 300,
+    "fem_guarded": 500,
+    "fem_diameter": 500,
+    "fem_population": 900
+  },
+  "sets": {
+    "id_test": {
+      "label": "Point sources: held out, same distribution",
+      "point_sources_only": {
+        "median_pct": 0.08976600806190893,
+        "mean_pct": 0.12447292206221974,
+        "p95_pct": 0.32646323175647673,
+        "r2_log": 0.9999977970707392,
+        "max_pct": 1.5860331471334144,
+        "median_sigma_log10": 0.0003174280282109976
+      },
+      "both_field_types": {
+        "median_pct": 0.09220462406804852,
+        "mean_pct": 0.1366532992722906,
+        "p95_pct": 0.35910010858130054,
+        "r2_log": 0.99999652176422,
+        "max_pct": 2.2565725555864002,
+        "median_sigma_log10": 0.0004346962086856365
+      }
+    },
+    "ood_tripolar": {
+      "label": "Point sources: unseen configuration",
+      "point_sources_only": {
+        "median_pct": 0.23667880634628546,
+        "mean_pct": 0.30735481689312094,
+        "p95_pct": 0.8900441700237952,
+        "r2_log": 0.9999874135774949,
+        "max_pct": 1.5279098476647768,
+        "median_sigma_log10": 0.0014718607999384403
+      },
+      "both_field_types": {
+        "median_pct": 0.15228271628179302,
+        "mean_pct": 0.19430251730706058,
+        "p95_pct": 0.509797843178873,
+        "r2_log": 0.9999953583782107,
+        "max_pct": 1.0451544891884712,
+        "median_sigma_log10": 0.0013892879942432046
+      }
+    },
+    "ood_far": {
+      "label": "Point sources: unseen distance (12\u201316 mm)",
+      "point_sources_only": {
+        "median_pct": 4.50158859169314,
+        "mean_pct": 8.479976488845583,
+        "p95_pct": 27.976649674965916,
+        "r2_log": 0.9612276035238588,
+        "max_pct": 33.24063582341501,
+        "median_sigma_log10": 0.024397559463977814
+      },
+      "both_field_types": {
+        "median_pct": 0.4423259335181007,
+        "mean_pct": 0.9805857522373144,
+        "p95_pct": 3.8256556184730393,
+        "r2_log": 0.9992068481947479,
+        "max_pct": 8.135437612537967,
+        "median_sigma_log10": 0.0024822272825986147
+      }
+    },
+    "ood_diameter": {
+      "label": "Point sources: unseen diameter",
+      "point_sources_only": {
+        "median_pct": 0.13171625009893995,
+        "mean_pct": 0.21957657506522588,
+        "p95_pct": 0.6902379836698657,
+        "r2_log": 0.9999876171541823,
+        "max_pct": 5.077688865065511,
+        "median_sigma_log10": 0.0004117790376767516
+      },
+      "both_field_types": {
+        "median_pct": 0.12242356806664301,
+        "mean_pct": 0.2131830562610363,
+        "p95_pct": 0.688289486444548,
+        "r2_log": 0.9999864320563644,
+        "max_pct": 6.493339084799032,
+        "median_sigma_log10": 0.0005826984997838736
+      }
+    },
+    "fem_test": {
+      "label": "Finite element: held out, same distribution",
+      "point_sources_only": {
+        "median_pct": 0.4283444771272016,
+        "mean_pct": 3.9674625393981797,
+        "p95_pct": 23.28238664984418,
+        "r2_log": 0.9844839147279886,
+        "max_pct": 36.03486266485183,
+        "median_sigma_log10": 0.001608582679182291
+      },
+      "both_field_types": {
+        "median_pct": 0.12132181410016707,
+        "mean_pct": 0.20831036182218124,
+        "p95_pct": 0.5023364248343349,
+        "r2_log": 0.9999523110688725,
+        "max_pct": 5.121614078886383,
+        "median_sigma_log10": 0.0007001544581726193
+      }
+    },
+    "fem_guarded": {
+      "label": "Finite element: unseen configuration (guarded cathode)",
+      "point_sources_only": {
+        "median_pct": 0.18952885064701386,
+        "mean_pct": 0.23707479112754126,
+        "p95_pct": 0.5340573403556842,
+        "r2_log": 0.9999829643641285,
+        "max_pct": 1.9013833164646332,
+        "median_sigma_log10": 0.0018798206001520157
+      },
+      "both_field_types": {
+        "median_pct": 0.3485760502346613,
+        "mean_pct": 0.3470667839261003,
+        "p95_pct": 0.6373996254114397,
+        "r2_log": 0.9999752018986773,
+        "max_pct": 0.8016200439975307,
+        "median_sigma_log10": 0.0017992182401940227
+      }
+    },
+    "fem_diameter": {
+      "label": "Finite element: unseen diameter (12\u201316 \u00b5m)",
+      "point_sources_only": {
+        "median_pct": 0.22554132096571644,
+        "mean_pct": 2.7962172054986087,
+        "p95_pct": 22.20947693369671,
+        "r2_log": 0.9823956379738008,
+        "max_pct": 42.27143835651938,
+        "median_sigma_log10": 0.0005517434328794479
+      },
+      "both_field_types": {
+        "median_pct": 0.12842220814393013,
+        "mean_pct": 0.25658079237524817,
+        "p95_pct": 0.5702942553956081,
+        "r2_log": 0.9998054448416469,
+        "max_pct": 8.122113508631346,
+        "median_sigma_log10": 0.0005755501333624125
+      }
+    },
+    "fem_population": {
+      "label": "Finite element: the 300-fiber population, three postures",
+      "point_sources_only": {
+        "median_pct": 3.133747193741038,
+        "mean_pct": 4.075216153959678,
+        "p95_pct": 12.77626347330822,
+        "r2_log": 0.9891752643862858,
+        "max_pct": 30.493667289806826,
+        "median_sigma_log10": 0.020788412541151047
+      },
+      "both_field_types": {
+        "median_pct": 0.10246923842981981,
+        "mean_pct": 0.12176778452872737,
+        "p95_pct": 0.3107484931713711,
+        "r2_log": 0.9999924539152555,
+        "max_pct": 0.5120969928225638,
+        "median_sigma_log10": 0.0007281086873263121
+      }
+    }
+  }
+}

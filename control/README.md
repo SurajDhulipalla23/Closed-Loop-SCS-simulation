@@ -92,11 +92,50 @@ Step 3 matters. Without the firing delay the simulator overstated the
 far-posture ECAP by 26–34%, because fibers driven just above threshold fire
 later and their signals add up less coherently.
 
+## On the finite-element model
+
+The same experiment on a simulator built from the layered field of
+[fem/](../fem/README.md) (`plant_fem.py`). Posture is the dorsal CSF
+thickness: 3.2 mm at baseline and 2.0 mm lying down, the reference and supine
+values of the published model, with the smaller movements scaled to match.
+The current is programmed at 1.2 times the current that recruits 10% of the
+fibers (13.4 mA), which gives a target ECAP of 88 µV with 21% of fibers
+recruited.
+
+| | Fixed current | Fixed-step controller | Proportional-step controller |
+|---|---|---|---|
+| Pulses within ±20% of target | 69.5% | 96.7% | **97.6%** |
+| Pulses above 150% of target | 25.6% | 0.1% | **0.0%** |
+| RMS ECAP error | 83% | 7.6% | **7.1%** |
+| ECAP range | 62–254 µV | 50–138 µV | 54–113 µV |
+| Current range | 13.4 mA | 5.3–15.7 mA | 5.2–17.4 mA |
+| Fibers recruited | 13–52% | 5–28% | 5–29% |
+
+![The same scenario on the finite-element simulator](results/fem/closed_loop.png)
+
+- **The main result holds.** Fixed current overstimulates on a quarter of the
+  pulses; feedback removes it.
+- **The case for percentage steps is weaker here.** Between 3.5 and 2.0 mm of
+  CSF the ECAP's growth per mA varies 8-fold and its growth per relative
+  change in current 2.8-fold, against 5-fold and 1.3-fold between the uniform
+  medium's two postures. The proportional-step controller still tolerates a wider
+  range of gains (RMS error under 10% from 0.1 to 0.7, against 0.05 to 0.3),
+  but a well-tuned fixed-step controller is nearly as good.
+- **More jitter when lying down.** There the target is reached with about 9%
+  of the fibers, 27 of the 300 simulated, so each fiber switching on or off
+  moves the ECAP by several percent.
+- **The simulator is accurate.** Against full `nerve_3D.py --field fem` runs
+  at six operating points (three CSF thicknesses, two currents each) the
+  number of fibers firing agrees within one and the ECAP within 1.2%.
+
 ## Reproduce
 
 ```bash
-python -m control.simulate     # scenario, gain sweep and figures: about 2 minutes
-python -m control.plant        # rebuild the simulator: about 10 minutes, needs NEURON
+python -m control.simulate                 # scenario, gain sweep and figures: about 2 minutes
+python -m control.simulate --model fem     # the same on the finite-element simulator
+python -m control.plant                    # rebuild the simulator: about 10 minutes, needs NEURON
+python -m control.plant_fem                # rebuild the finite-element simulator: about 5 minutes
+python -m control.plant_fem --reference    # full-model runs it is checked against: about 10 minutes
 pytest tests/test_control.py
 ```
 
@@ -110,9 +149,10 @@ PyTorch.
   are invented.
 - **Not the Evoke's algorithm.** These are textbook integral controllers, not a
   reproduction of any device's control law.
-- **The simulator inherits the model's limits:** an analytic field in a
-  homogeneous medium, one fiber model, monophasic pulses. It was checked at
-  five operating points, all in the far and near postures.
+- **The simulators inherit the model's limits:** one fiber model, monophasic
+  pulses, and either an analytic field in a homogeneous medium or a schematic
+  finite-element anatomy. Each was checked against the full model at five or
+  six operating points only.
 - **Idealized measurement.** Gaussian noise of 5 µV, no stimulus artifact, no
   dropped or corrupted measurements, and the ECAP is available one pulse later.
 - **The ±20% window and the 150% overstimulation level are modelling choices,**

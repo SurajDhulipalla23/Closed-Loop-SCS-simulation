@@ -1,9 +1,11 @@
 """Closed-loop versus fixed-current stimulation through a posture scenario.
 
-    python -m control.simulate
+    python -m control.simulate                # uniform-medium simulator
+    python -m control.simulate --model fem    # finite-element simulator
 
-Needs control/data/plant.npz (see control/plant.py). Writes metrics.json and
-two figures to control/results/.
+Needs control/data/plant.npz (see control/plant.py) or plant_fem.npz (see
+control/plant_fem.py). Writes metrics.json and two figures to control/results/
+or control/results/fem/.
 """
 import argparse
 import json
@@ -24,6 +26,15 @@ MIN_MA = 0.1
 DEFAULT_GAIN = 0.5         # loop gain of the proportional-step controller
 WINDOW = 0.2               # "in window" = within +/-20 % of the target
 OVER, UNDER = 1.5, 0.5     # over- and under-stimulation, as multiples of the target
+
+# Finite-element simulator: posture is the dorsal CSF thickness. The scenario
+# keeps its shape, with lying down taking the CSF from the reference 3.2 mm to
+# 2.0 mm (both from Brucker-Hahn et al. 2023). The current is programmed
+# between perception and discomfort as that paper's model defines them: 1.2
+# times the current that recruits 10% of the fibers (discomfort is 1.4 times).
+FEM_LYING_DCSF = 2.0
+FEM_PROGRAMMED_FACTOR = 1.2
+FEM_MAX_FACTOR = 3.0       # current limit, as a multiple of the programmed current
 
 
 # --- posture scenario ------------------------------------------------------
@@ -68,12 +79,13 @@ class FixedStepController:
     closer, so the loop gain rises with it.
     """
 
-    def __init__(self, target_uv, slope_uv_per_ma, gain, start_ma=PROGRAMMED_MA):
+    def __init__(self, target_uv, slope_uv_per_ma, gain, start_ma=PROGRAMMED_MA, max_ma=MAX_MA):
         self.target, self.step, self.current = target_uv, gain / slope_uv_per_ma, start_ma
+        self.max = max_ma
 
     def update(self, measured_uv):
         self.current = float(np.clip(self.current + self.step * (self.target - measured_uv),
-                                     MIN_MA, MAX_MA))
+                                     MIN_MA, self.max))
         return self.current
 
 
@@ -87,12 +99,13 @@ class ProportionalStepController:
     the loop gain everywhere.
     """
 
-    def __init__(self, target_uv, log_slope_uv, gain=DEFAULT_GAIN, start_ma=PROGRAMMED_MA):
+    def __init__(self, target_uv, log_slope_uv, gain=DEFAULT_GAIN, start_ma=PROGRAMMED_MA, max_ma=MAX_MA):
         self.target, self.step, self.current = target_uv, gain / log_slope_uv, start_ma
+        self.max = max_ma
 
     def update(self, measured_uv):
         step = np.clip(self.step * (self.target - measured_uv), -0.5, 0.5)   # at most ~x1.65 per pulse
-        self.current = float(np.clip(self.current * np.exp(step), MIN_MA, MAX_MA))
+        self.current = float(np.clip(self.current * np.exp(step), MIN_MA, self.max))
         return self.current
 
 
@@ -173,11 +186,11 @@ def _style(ax):
     ax.title.set_color(INK)
 
 
-def plot_scenario(t, distances, traces, target_uv, path, plt):
+def plot_scenario(t, distances, traces, target_uv, path, plt, posture_label="Lead-to-cord\ndistance (mm)"):
     fig, axes = plt.subplots(4, 1, figsize=(9, 8.6), sharex=True,
                              gridspec_kw=dict(height_ratios=[1, 1, 1.5, 1]))
     axes[0].plot(t, distances, color=MUTED, linewidth=1.5)
-    axes[0].set_ylabel("Lead-to-cord\ndistance (mm)")
+    axes[0].set_ylabel(posture_label)
     for when, label in ((11, "lies down"), (26, "gets up"), (35, "cough"), (50, "walking")):
         axes[0].annotate(label, (when, distances.max() + 0.25), ha="center", color=MUTED, fontsize=9)
     axes[0].set_ylim(distances.min() - 0.2, distances.max() + 0.7)
@@ -236,37 +249,56 @@ def plot_gain_sweep(gains, sweeps, open_error, path, plt):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--plant", type=Path, default=DATA_PATH)
-    parser.add_argument("--out", type=Path, default=HERE / "results")
+    parser.add_argument("--model", choices=["uniform", "fem"], default="uniform",
+                        help="simulator built on the uniform medium (default) or on the finite-element fields")
+    parser.add_argument("--plant", type=Path, help="simulator file, overriding --model's")
+    parser.add_argument("--out", type=Path, help="output folder, overriding --model's")
     args = parser.parse_args()
-    args.out.mkdir(parents=True, exist_ok=True)
+    fem = args.model == "fem"
+    if fem:
+        from control import plant_fem
+    out = args.out or (HERE / "results" / "fem" if fem else HERE / "results")
+    out.mkdir(parents=True, exist_ok=True)
 
-    plant = EcapPlant(args.plant)
+    plant = EcapPlant(args.plant or (plant_fem.DATA_PATH if fem else DATA_PATH))
     t = np.arange(0.0, DURATION_S, 1.0 / RATE_HZ)
-    distances = posture(t)
-    target = plant.ecap(PROGRAMMED_MA, BASELINE_MM)[0]
-    slope = growth_slope(plant, PROGRAMMED_MA, BASELINE_MM)
-    log_slope = slope * PROGRAMMED_MA
+    baseline = plant.baseline
+    if fem:
+        distances = baseline + (baseline - FEM_LYING_DCSF) / 1.5 * (posture(t) - BASELINE_MM)
+        perception = float(np.quantile(plant.thresholds(baseline), 0.10, method="higher"))
+        programmed = FEM_PROGRAMMED_FACTOR * perception
+        max_ma = FEM_MAX_FACTOR * programmed
+        postures = tuple(float(d) for d in np.round(np.linspace(distances.max(), distances.min(), 6), 2))
+        reference, label = HERE / "data" / "full_model_reference_fem.json", "Dorsal CSF\nthickness (mm)"
+    else:
+        distances, programmed, max_ma = posture(t), PROGRAMMED_MA, MAX_MA
+        postures = (5.4, 5.0, 4.5, 4.0, 3.5, 3.0)
+        reference, label = HERE / "data" / "full_model_reference.json", "Lead-to-cord\ndistance (mm)"
+    target = plant.ecap(programmed, baseline)[0]
+    slope = growth_slope(plant, programmed, baseline, half_width=0.5 if not fem else 0.1 * programmed)
+    log_slope = slope * programmed
 
     gains = np.round(np.arange(0.05, 2.0001, 0.05), 3)
-    make = {"closed": lambda g: ProportionalStepController(target, log_slope, g),
-            "fixed_step": lambda g: FixedStepController(target, slope, g)}
+    make = {"closed": lambda g: ProportionalStepController(target, log_slope, g, programmed, max_ma),
+            "fixed_step": lambda g: FixedStepController(target, slope, g, programmed, max_ma)}
     sweeps = {name: np.array([summarize(run(plant, factory(g), distances), target)["rms_error_pct"]
                               for g in gains]) for name, factory in make.items()}
     best = {name: float(gains[int(np.argmin(errors))]) for name, errors in sweeps.items()}
 
     traces = {
-        "open": run(plant, FixedCurrent(), distances),
+        "open": run(plant, FixedCurrent(programmed), distances),
         "closed": run(plant, make["closed"](DEFAULT_GAIN), distances),
         "fixed_step": run(plant, make["fixed_step"](best["fixed_step"]), distances),
     }
     open_error = summarize(traces["open"], target)["rms_error_pct"]
 
     metrics = dict(
-        setup=dict(rate_hz=RATE_HZ, duration_s=DURATION_S, pulses=len(t), programmed_ma=PROGRAMMED_MA,
+        setup=dict(model=args.model, rate_hz=RATE_HZ, duration_s=DURATION_S, pulses=len(t),
+                   programmed_ma=programmed, max_ma=max_ma, baseline_posture_mm=baseline,
+                   posture_min_mm=float(distances.min()), posture_max_mm=float(distances.max()),
                    target_uv=target, noise_uv=NOISE_UV, baseline_slope_uv_per_ma=slope,
                    baseline_log_slope_uv=log_slope,
-                   baseline_recruited_pct=100 * plant.ecap(PROGRAMMED_MA, BASELINE_MM)[1]),
+                   baseline_recruited_pct=100 * plant.ecap(programmed, baseline)[1]),
         fixed_current=summarize(traces["open"], target),
         proportional_step=dict(summarize(traces["closed"], target), gain=DEFAULT_GAIN),
         fixed_step=dict(summarize(traces["fixed_step"], target), gain=best["fixed_step"]),
@@ -275,16 +307,16 @@ def main():
             proportional_step_rms_error_pct=sweeps["closed"].tolist(),
             fixed_step_rms_error_pct=sweeps["fixed_step"].tolist(),
             best_gain=dict(proportional_step=best["closed"], fixed_step=best["fixed_step"])),
-        growth_by_posture=growth_by_posture(plant, target),
-        plant_validation=validate(plant),
+        growth_by_posture=growth_by_posture(plant, target, postures),
+        plant_validation=validate(plant, reference) if reference.exists() else [],
     )
-    (args.out / "metrics.json").write_text(json.dumps(metrics, indent=2))
+    (out / "metrics.json").write_text(json.dumps(metrics, indent=2))
 
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    plot_scenario(t, distances, traces, target, args.out / "closed_loop.png", plt)
-    plot_gain_sweep(gains, sweeps, open_error, args.out / "gain_sweep.png", plt)
+    plot_scenario(t, distances, traces, target, out / "closed_loop.png", plt, label)
+    plot_gain_sweep(gains, sweeps, open_error, out / "gain_sweep.png", plt)
 
     for name in ("fixed_current", "fixed_step", "proportional_step"):
         m = metrics[name]

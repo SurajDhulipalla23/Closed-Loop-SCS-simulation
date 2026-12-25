@@ -75,3 +75,42 @@ def test_saved_strength_duration_thresholds_fall_with_pulse_width():
     saved = json.loads(cp.STRENGTH_DURATION.read_text())
     assert np.all(np.diff(saved["threshold_ma_at_10pct"]) < 0)
     assert cp.weiss_fit(saved["pulse_width_ms"], saved["threshold_ma_at_10pct"])["chronaxie_us"] < 100
+
+
+# --- the finite-element model ------------------------------------------------
+
+@pytest.fixture(scope="module")
+def fem():
+    return cp.finite_element(json.loads(cp.REFERENCE.read_text()))
+
+
+def test_finite_element_comparison_reproduces_the_reported_numbers(fem):
+    reported = json.loads((cp.HERE / "results" / "comparison.json").read_text())["finite_element"]
+    for label, pair in fem["pairs"].items():
+        for key in ("ecap_threshold_lower_pct", "growth_rate_higher_pct"):
+            assert pair[key] == pytest.approx(reported["pairs"][label][key])
+
+
+def test_finite_element_threshold_drop_tracks_the_published_model(fem):
+    # same pairs of dorsal CSF thickness as the published model
+    for pair in fem["pairs"].values():
+        assert pair["ecap_threshold_lower_pct"] == pytest.approx(pair["published_ecap_threshold_lower_pct"], abs=5.0)
+
+
+def test_finite_element_growth_rate_rise_is_still_overstated(fem):
+    # a documented failure: keep it visible until the model is fixed
+    for pair in fem["pairs"].values():
+        assert pair["growth_rate_higher_pct"] > 1.3 * pair["published_growth_rate_higher_pct"]
+        assert pair["growth_rate_higher_pct"] > pair["scaling_only_growth_rate_higher_pct"]
+
+
+def test_finite_element_growth_rates_fall_inside_the_patient_range(fem):
+    patients = json.loads(cp.REFERENCE.read_text())["patients"]["all_datasets"]["growth_rate_uv_per_ma"]["range"]
+    for posture in fem["postures"].values():
+        assert patients[0] < posture["growth_rate_uv_per_ma"] < patients[1]
+
+
+def test_layers_do_not_change_the_chronaxie():
+    saved = json.loads(cp.STRENGTH_DURATION_FEM.read_text())
+    fit = cp.weiss_fit(saved["pulse_width_ms"], saved["threshold_ma_at_10pct"])
+    assert 15 < fit["chronaxie_us"] < 40          # a property of the fiber model, as in the uniform medium

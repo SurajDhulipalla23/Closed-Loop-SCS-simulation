@@ -1,8 +1,8 @@
 """ECAP model of the Evoke closed-loop spinal cord stimulator.
 
 Pipeline
-    extracellular potential along each fiber (COMSOL line export, or an
-    analytic point source for validation)
+    extracellular potential along each fiber (finite-element model of the
+    spinal canal, an analytic point source, or a COMSOL line export)
     -> population of myelinated A-beta fibers (Sweeney et al. 1987 nodes)
     -> tripolar recording of the evoked compound action potential (ECAP).
 
@@ -12,6 +12,7 @@ Setup (once, from this folder):
 Run:
     python nerve_3D.py --condition far
     python nerve_3D.py --condition near --field analytic --save ecap_near.png
+    python nerve_3D.py --condition near --field fem
 """
 import argparse
 import sys
@@ -48,6 +49,7 @@ Z_STIM = 5.0          # [mm] stimulating contact
 Z_REC = 40.0          # [mm] centre contact of the recording tripole
 REC_SPACING = 4.0     # [mm] centre contact to each reference contact
 SIGMA_E = 2e-4        # [S/mm] homogeneous conductivity used for recording
+FEM_FIBERS_PER_SITE = 20  # with --field fem: 15 sites in the dorsal columns
 
 # --- Stimulus and integration ----------------------------------------------
 STIM_DELAY = 1.0      # [ms]
@@ -99,6 +101,30 @@ def analytic_potential(dist_mm, z_nodes_mm):
     return 1.0 / (4 * np.pi * SIGMA_E * r)
 
 
+def fem_potential(site, dcsf_mm, z_nodes_mm):
+    """Potential [mV per mA] along one fiber site of the finite-element model,
+    for a single contact at Z_STIM with a distant return."""
+    from fem import fields
+    return fields.load().potential(z_nodes_mm - Z_STIM, site, dcsf_mm)
+
+
+def fem_recording(site, dcsf_mm):
+    """Tripolar recording through the finite-element model: the contact at
+    Z_REC against the mean of its two neighbours on the lead (7 mm away).
+
+    By reciprocity, the potential a node's membrane current produces at a
+    contact equals that current times the potential the contact would produce
+    at the node when carrying unit current. Returns a function of
+    (node positions [mm], nodal currents [mA]) giving the recording [mV]."""
+    from fem import fields
+    field = fields.load()
+
+    def record(z_mm, currents_ma):
+        sensitivity = field.recording(z_mm - Z_REC, site, dcsf_mm)
+        return (currents_ma * sensitivity[:, None]).sum(axis=0)
+    return record
+
+
 class Fiber:
     """Myelinated fiber: active nodes joined by perfectly insulated internodes."""
 
@@ -145,17 +171,22 @@ class Fiber:
         """Membrane current of every node over time [mA], shape (nodes, samples)."""
         return np.array([np.array(v) for v in self.i_mem]) * self.node_area
 
-    def recorded_potential(self, dist_mm):
-        """Single-fiber contribution to the tripolar recording [mV]."""
-        return tripolar_potential(self.z, self.node_currents(), dist_mm)
+    def recorded_potential(self, recording):
+        """Single-fiber contribution to the tripolar recording [mV].
+
+        `recording` is the fiber's distance from the electrode [mm] for the
+        homogeneous-medium recording, or a function of (node positions,
+        nodal currents) such as the one fem_recording returns."""
+        if callable(recording):
+            return recording(self.z, self.node_currents())
+        return tripolar_potential(self.z, self.node_currents(), recording)
 
 
 def tripolar_potential(z_mm, currents_ma, dist_mm):
     """Potential at a tripolar recording electrode [mV] from nodal currents.
 
     Each node is a point current source in a homogeneous medium (reciprocity).
-    This ignores the tissue layers of the FEM; replacing it needs a COMSOL
-    export with unit current at the recording contact.
+    This ignores the tissue layers; fem_recording includes them.
     """
     def contact(z_contact):
         r = np.hypot(z_mm - z_contact, dist_mm)                           # [mm]
@@ -165,8 +196,11 @@ def tripolar_potential(z_mm, currents_ma, dist_mm):
     return contact(Z_REC) - 0.5 * references
 
 
-def simulate_site(diameters, phi_fn, dist_mm, amp_ma):
-    """Stimulate every fiber at one location. Returns (t, summed ECAP [mV], n fired)."""
+def simulate_site(diameters, phi_fn, recording, amp_ma):
+    """Stimulate every fiber at one location. Returns (t, summed ECAP [mV], n fired).
+
+    `recording` is the electrode-to-fiber distance [mm] or a recording
+    function; see Fiber.recorded_potential."""
     fibers = [Fiber(i, d) for i, d in enumerate(diameters)]
     fields = [phi_fn(f.z) * amp_ma for f in fibers]
     t_vec = h.Vector().record(h._ref_t, REC_DT)
@@ -181,7 +215,7 @@ def simulate_site(diameters, phi_fn, dist_mm, amp_ma):
         fiber.set_field(np.zeros_like(field))
     h.continuerun(TSTOP)
 
-    ecap = sum(f.recorded_potential(dist_mm) for f in fibers)
+    ecap = sum(f.recorded_potential(recording) for f in fibers)
     n_fired = sum(f.fired() for f in fibers)
     return np.array(t_vec), ecap, n_fired
 
@@ -197,13 +231,16 @@ def ecap_amplitude(t, ecap):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--condition", choices=SITES, default="far",
-                        help="electrode-to-fiber distance set (default: far)")
-    parser.add_argument("--field", choices=["comsol", "analytic"], default="comsol",
+                        help="posture: lead far from or near the fibers (default: far)")
+    parser.add_argument("--field", choices=["comsol", "analytic", "fem"], default="comsol",
                         help="source of the extracellular potential (default: comsol)")
+    parser.add_argument("--dcsf", type=float, metavar="MM",
+                        help="with --field fem: dorsal CSF thickness, overriding --condition")
     parser.add_argument("--amp-ma", type=float, default=-6.0,
                         help="stimulus amplitude in mA, negative = cathodic (default: -6)")
-    parser.add_argument("--n-per-site", type=int, default=100,
-                        help="fibers simulated at each of the 3 locations (default: 100)")
+    parser.add_argument("--n-per-site", type=int,
+                        help="fibers simulated at each location (default: 100 at each of 3 "
+                             "distances; 20 at each of the 15 finite-element sites)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--save", metavar="PNG", help="save the plot instead of showing it")
     parser.add_argument("--no-plot", action="store_true")
@@ -214,21 +251,34 @@ def main():
     diameter_dist = truncnorm((D_MIN - D_MEAN) / D_SD, (D_MAX - D_MEAN) / D_SD,
                               loc=D_MEAN, scale=D_SD)
 
+    # one entry per fiber location: (label, potential along the fiber, recording)
+    if args.field == "fem":
+        from fem import fields
+        field = fields.load()
+        dcsf = args.dcsf if args.dcsf is not None else fields.POSTURE_DCSF[args.condition]
+        locations = [(f"{field.site_x[i]:.1f} mm off the midline, {field.site_depth[i]:.1f} mm deep",
+                      lambda z, i=i: fem_potential(i, dcsf, z), fem_recording(i, dcsf))
+                     for i in range(field.n_sites)]
+        description = f"finite-element field, {dcsf:g} mm of dorsal CSF"
+    else:
+        locations = [(f"{dist_mm:.1f} mm",
+                      (lambda z, name=csv_name: comsol_potential(name, z)) if args.field == "comsol"
+                      else (lambda z, d=dist_mm: analytic_potential(d, z)), dist_mm)
+                     for csv_name, dist_mm in SITES[args.condition]]
+        description = f"{args.condition} / {args.field} field"
+    n_per_site = args.n_per_site or (FEM_FIBERS_PER_SITE if args.field == "fem" else 100)
+
     total, n_fired, n_sim = 0.0, 0, 0
-    for csv_name, dist_mm in SITES[args.condition]:
-        diameters = diameter_dist.rvs(args.n_per_site, random_state=rng)
-        if args.field == "comsol":
-            phi_fn = lambda z, name=csv_name: comsol_potential(name, z)
-        else:
-            phi_fn = lambda z, d=dist_mm: analytic_potential(d, z)
-        t, ecap, fired = simulate_site(diameters, phi_fn, dist_mm, args.amp_ma)
-        print(f"  {dist_mm:.1f} mm: {fired}/{len(diameters)} fibers fired")
+    for label, phi_fn, recording in locations:
+        diameters = diameter_dist.rvs(n_per_site, random_state=rng)
+        t, ecap, fired = simulate_site(diameters, phi_fn, recording, args.amp_ma)
+        print(f"  {label}: {fired}/{len(diameters)} fibers fired")
         total, n_fired, n_sim = total + ecap, n_fired + fired, n_sim + len(diameters)
 
     # scale the simulated sample up to the full population, mV -> uV
     ecap_uv = total * (N_FIBERS_REAL / n_sim) * 1e3
     amplitude = ecap_amplitude(t, ecap_uv)
-    print(f"{args.condition} / {args.field} field / {args.amp_ma:g} mA: "
+    print(f"{description} / {args.amp_ma:g} mA: "
           f"{n_fired}/{n_sim} fibers fired, ECAP N1-P2 = {amplitude:.2f} uV")
     if n_fired == 0:
         print("No fiber fired: the trace is stimulus artifact only, not an ECAP.")
