@@ -1,0 +1,70 @@
+{
+  "n": {
+    "train": 2880,
+    "val": 360,
+    "test": 360,
+    "unseen_configuration": 300,
+    "unseen_sites": 300
+  },
+  "neuron_s_per_threshold": 8.09582967654495,
+  "sets": {
+    "test": {
+      "label": "Held out, same distribution",
+      "with_diameter": {
+        "median_pct": 0.7351744868141274,
+        "mean_pct": 0.8886994979805887,
+        "p95_pct": 2.171234332738297,
+        "r2_log": 0.9998108251840963,
+        "max_pct": 5.079840183090845,
+        "median_sigma_log10": 0.0015331658069044352
+      },
+      "without_diameter": {
+        "median_pct": 2.05509854076934,
+        "mean_pct": 3.6894702614177,
+        "p95_pct": 13.580817541038009,
+        "r2_log": 0.9955415946090328,
+        "max_pct": 25.255160593125538,
+        "median_sigma_log10": 0.0032388404943048954
+      }
+    },
+    "unseen_configuration": {
+      "label": "Unseen electrode configuration (guarded cathode)",
+      "with_diameter": {
+        "median_pct": 1.0298255884487184,
+        "mean_pct": 1.180721739706737,
+        "p95_pct": 2.730440727030685,
+        "r2_log": 0.99974252651127,
+        "max_pct": 4.366808507820763,
+        "median_sigma_log10": 0.008276732638478279
+      },
+      "without_diameter": {
+        "median_pct": 35.06053557224844,
+        "mean_pct": 35.21402734713124,
+        "p95_pct": 53.867550601438786,
+        "r2_log": 0.8805233260770758,
+        "max_pct": 62.01740918796603,
+        "median_sigma_log10": 0.02507070265710354
+      }
+    },
+    "unseen_sites": {
+      "label": "Unseen fiber sites",
+      "with_diameter": {
+        "median_pct": 0.7216166023113646,
+        "mean_pct": 0.8839526423880655,
+        "p95_pct": 2.483388457815181,
+        "r2_log": 0.9998243077835811,
+        "max_pct": 4.011455039664491,
+        "median_sigma_log10": 0.0015904947649687529
+      },
+      "without_diameter": {
+        "median_pct": 2.443314788472306,
+        "mean_pct": 3.8525137279314996,
+        "p95_pct": 11.295576385689413,
+        "r2_log": 0.9961718877734663,
+        "max_pct": 24.143736952307894,
+        "median_sigma_log10": 0.0033534658141434193
+      }
+    }
+  },
+  "surrogate_s_per_threshold": 0.0010433752305592256
+}

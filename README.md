@@ -15,7 +15,9 @@ current to hold it at a target. This repository contains:
 - a **neural surrogate** that predicts fiber activation thresholds about 3,000
   times faster than the NEURON simulation it was trained on;
 - a **closed-loop controller** that holds the ECAP at a target through posture
-  changes, run against a fast simulator built from the other two.
+  changes, run against a fast simulator built from the other two;
+- a **calibration to published patient recordings** that the surrogate makes
+  possible, and a held-out test that separates two fiber models.
 
 | Component | Status |
 |---|---|
@@ -25,7 +27,8 @@ current to hold it at a target. This repository contains:
 | Original COMSOL field | Included, but the exported field cannot activate the fibers; superseded by `fem/` ([details](#known-limitations)) |
 | Closed-loop controller (`control/`) | Working in simulation, tested in CI |
 | MCP server (`scs_mcp/`) | Working, tested in CI |
-| Comparison with human recordings (`validation/`) | Against published summary statistics from one study; agrees on how threshold changes with posture, not on how the ECAP grows |
+| MRG fiber model (`mrg/`) | Working, checked for velocity, spike shape and time step, tested in CI; not checked against the original code |
+| Comparison with human recordings (`validation/`) | Against published summary statistics from one study. Calibrated to the posture data, the model with the MRG fiber predicts the pulse-width response it was not fitted to; the growth-rate change with posture is still overstated when not fitted |
 
 ## Results
 
@@ -140,36 +143,60 @@ with a simpler controller and the limitations are in
 
 ### Against human recordings
 
-The model's posture effect was compared with ECAP growth curves from spinal
-cord stimulation patients, seated and supine, published by Brucker-Hahn et al.
-(*J Neural Eng* 2023).
+The model was compared with ECAP growth curves from spinal cord stimulation
+patients, seated and supine, published by Brucker-Hahn et al. (*J Neural Eng*
+2023), in stages that each change one thing.
 
-| Near posture relative to far | Uniform medium | Finite-element model | Patients (12) |
+**1. Calibrated to the patients, the model predicts data it was not fitted
+to, with the right fiber.** Five things are unknown for the patients (the
+thickness of the fluid layer in each posture, how many fibers there are and
+of what sizes, the pulse width). All 1.1 million combinations on a grid were
+scored against four published numbers. That takes 1.6 million fiber
+thresholds: 64 days of NEURON for the MRG fiber, 11 minutes with the
+surrogate.
+
+![Model over patients for four fitted numbers and two predicted ones, for both fiber models](validation/results/calibration.png)
+
+| | Patients | Sweeney fiber | MRG fiber |
 |---|---|---|---|
-| ECAP threshold | 64.7% lower | 68.1% lower | 65.7% lower (95% CI 59.1–73.0) |
-| ECAP growth rate | 290% higher | 433% higher | 178.5% higher (95% CI 157.1–202.7) |
+| Fitted: four posture numbers | | all within 1.1 standard errors | all within 1.3 |
+| Predicted: chronaxie | 258 µs | 23 µs | 363 µs |
+| Predicted: rheobase | 1.6 mA | 4.0 mA | 1.0 mA |
+| Inferred: thinning of the fluid layer on lying down | | 1.7 mm (1.5 to 1.9) | 2.2 mm (1.8 to 2.5) |
 
-The finite-element column is for 4.4 against 2.0 mm of fluid, the pair used in
-the paper's own model, which gives 71.9% lower and 232% higher.
+- **Posture data alone cannot tell the two fiber models apart.** Both fit.
+- **The pulse-width response can.** The MRG fiber's predictions are within
+  1.5 standard errors of the patients' medians; the Sweeney fiber's are 9
+  and 3 away.
+- **The data pin down how far the cord moves,** about 2 mm, and leave the
+  fiber count and the pulse width open.
 
-![Rise in growth rate against drop in threshold for this model, the published model and patients](validation/results/posture_comparison.png)
+**2. Without fitting, the growth-rate change with posture is still too
+large, and the fiber population was most of the reason.**
 
-- **The drop in threshold agrees** in both versions. The finite-element model
-  is within 5 percentage points of the published model at all three pairs of
-  fluid thickness, with nothing fitted.
-- **The rise in growth rate is overstated in both.** The layered field was
-  expected to fix this and did not. A fiber's recorded signal grows too fast as
-  the cord approaches; the fiber model's brief action potential explains part
-  of it, and the small block of fibers simulated is the untested lead for the
-  rest.
-- **Absolute growth rates improved:** 7 to 38 µV/mA in the finite-element
-  model, inside the patients' range, against 80 to 311 before.
-- **The fibers respond too quickly to pulse width** in both: a chronaxie of
-  about 25 µs against a patient median of 258 µs.
+![Narrow against wide fiber population for each fiber model and electrode configuration](validation/results/population_variants.png)
 
-This compares summary statistics from one paper, not raw recordings. Details
-and what would fix each discrepancy are in
-[validation/README.md](validation/README.md).
+| Fluid layer thinning from 4.4 to 2.0 mm | ECAP threshold | ECAP growth rate |
+|---|---|---|
+| Finite-element model as first built (small block of similar fibers) | 68% lower | 433% higher |
+| Fibers of 6 to 16 µm across the dorsal half of the cord | 69% lower | 212% higher |
+| The same with the patients' electrodes (guarded cathode) | 70% lower | 357% higher |
+| The same with the MRG fiber | 67% lower | 272% higher |
+| Published model | 72% lower | 232% higher |
+| Patients, seated to supine (12) | 66% lower (95% CI 59 to 73) | 179% higher (95% CI 157 to 203) |
+
+- **The drop in threshold agrees** in every version, with nothing fitted.
+- **A realistic fiber population removes half or more of the growth-rate
+  excess** in every version. The first version simulated a small block of
+  near-identical fibers.
+- **The match at 212% was partly luck:** it used one cathode. With the
+  guarded cathode the patients had, the excess returns, and the MRG fiber
+  removes about two thirds of it. What is left may be the unknown mix of
+  fiber diameters.
+
+This compares summary statistics from one paper, not raw recordings. The
+earlier stages (uniform medium, layered field), every check, and what is
+still open are in [validation/README.md](validation/README.md).
 
 ### Use it from an assistant
 
@@ -195,7 +222,9 @@ simulation, not a tool for programming a real stimulator.
    drawn from N(9, 1) µm limited to 6–12 µm. Each fiber is a chain of nodes of
    Ranvier with the Sweeney et al. (1987) mammalian sodium and leak currents
    (`sweeney.mod`), joined by perfectly insulated internodes 100 fiber
-   diameters long.
+   diameters long. The comparison with patients also uses 1,410 fibers of 6
+   to 15.9 µm across the dorsal half of the cord, and the MRG double-cable
+   fiber ([mrg/](mrg/README.md)).
 3. **Stimulus.** The field is applied as a rectangular pulse and scaled by the
    stimulus current.
 4. **Recording.** A tripolar electrode 35 mm from the stimulus records the
@@ -211,8 +240,8 @@ simulation, not a tool for programming a real stimulator.
 
 ```bash
 pip install -r requirements.txt
-nrnivmodl                                              # compile sweeney.mod
-pytest                                                 # 99 tests, under a minute
+nrnivmodl                                              # compile sweeney.mod and axnode.mod
+pytest                                                 # 151 tests, about a minute
 python nerve_3D.py --condition far --field analytic    # about 6 minutes
 python nerve_3D.py --condition near --field analytic --save ecap_near.png
 python nerve_3D.py --condition near --field fem --amp-ma -15   # layered field, about 6 minutes
@@ -221,25 +250,30 @@ python -m control.simulate                             # closed-loop experiment,
 python -m control.simulate --model fem                 # the same on the finite-element simulator
 python -m control.inceptiv                             # Inceptiv-style threshold rule, about 2 minutes
 python -m validation.compare_posture                   # comparison with human recordings, under a minute
+python -m validation.population                        # the same for four fiber populations, about a minute
+python -m validation.calibrate --model mrg --reuse     # calibration to the patients from cached curves
 python -m scs_mcp                                      # MCP server over stdio (see scs_mcp/README.md)
 ```
 
 Add `--n-per-site 10` to `nerve_3D.py` for a run that takes seconds, and
 `--help` for the other options. Commands for solving the fields, regenerating
 the surrogate's dataset, retraining it and rebuilding the fast simulators are
-in [fem/README.md](fem/README.md), [surrogate/README.md](surrogate/README.md)
-and [control/README.md](control/README.md).
+in [fem/README.md](fem/README.md), [surrogate/README.md](surrogate/README.md),
+[control/README.md](control/README.md), [mrg/README.md](mrg/README.md) and
+[validation/README.md](validation/README.md).
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
 | `nerve_3D.py` | Fiber population, stimulation and ECAP recording |
-| `sweeney.mod` | Node of Ranvier membrane mechanism for NEURON |
+| `sweeney.mod` | Node of Ranvier membrane mechanism for NEURON (Sweeney fiber) |
+| `mrg/`, `axnode.mod` | MRG double-cable fiber, its checks, its surrogate and write-up |
+| `fiber_models.py` | Switch between the two fiber models |
 | `fem/` | Finite-element field model: solver, geometry, solved fields, retrained surrogate and write-up |
 | `surrogate/` | Surrogate code, dataset, trained ensemble, results and write-up |
 | `control/` | Fast ECAP simulator, controllers, posture scenario, results and write-up |
-| `validation/` | Comparison with published human ECAP recordings, results and write-up |
+| `validation/` | Comparison with published human ECAP recordings, the fiber-population test, the calibration, results and write-up |
 | `scs_mcp/` | MCP server exposing the model as tools for an assistant |
 | `tests/` | Physics checks for the model; tests for the field solver, surrogate, controller, comparison and MCP server |
 | `515Project.mph` | COMSOL model of the lower thoracic spinal cord and lead |
@@ -265,18 +299,25 @@ and [control/README.md](control/README.md).
   scenario with idealized ECAP measurements. It is not the Evoke's algorithm,
   and the threshold rule is not the Inceptiv's: only that rule's structure is
   published.
-- **The headline numbers still use the uniform medium.** The finite-element
-  versions of the simulator, the closed-loop run and the patient comparison
-  are reported alongside, not in place of them. The MCP server uses the
-  finite-element simulator.
-- **Simplified fibers.** Single-compartment nodes and ideal myelin, not a
-  double-cable model such as MRG. The Sweeney parameters match the reference
-  implementation in Duke's `dendra-models`, but the membrane responds too
-  quickly to pulse width (chronaxie about 25 µs against 258 µs in patients).
-- **ECAPs are too large and too sensitive to distance** compared with patient
-  recordings, in the finite-element model as well as the uniform medium.
-- **Thresholds are off in both directions:** about half the patients' in the
-  uniform medium, 2 to 3 times the patients' in the finite-element model.
+- **The closed-loop results use the earlier model.** The controller
+  headline numbers are from the uniform medium, with the finite-element
+  version alongside; both use the small block of Sweeney fibers. The wide
+  population, the MRG fiber and the calibration are used only in the
+  comparison with patients, and the MCP server runs on the finite-element
+  simulator with Sweeney fibers. In those earlier models thresholds are off
+  (about half the patients' in the uniform medium, 2 to 3 times theirs in
+  the finite-element block) and ECAPs are too large.
+- **The Sweeney fiber responds too quickly to pulse width** (chronaxie about
+  25 µs against 258 µs in patients). Its parameters match the reference
+  implementation in Duke's `dendra-models`; the limitation is the model's.
+  The MRG fiber fixes it (363 µs) and was not checked number for number
+  against its original code.
+- **The growth-rate change with posture is overstated unless fitted:** 272%
+  in the best version against 179% in patients. See
+  [validation/README.md](validation/README.md#what-is-still-open).
+- **The calibration fits four numbers with five unknowns,** so the fit is
+  not the evidence; the held-out pulse-width response is. All numbers are
+  medians from one study.
 - **One pulse shape.** Monophasic and rectangular; clinical pulses are
   biphasic or triphasic.
 

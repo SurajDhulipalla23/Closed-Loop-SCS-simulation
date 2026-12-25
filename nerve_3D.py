@@ -69,10 +69,13 @@ SITES = {
 
 
 def load_mechanisms():
-    """Make sure the compiled 'sweeney' mechanism is available."""
+    """Make sure the compiled mechanisms are available: 'sweeney', and
+    'axnode' for the MRG fiber (mrg/fiber.py)."""
     def available():
         try:
-            h.Section(name="probe").insert("sweeney")
+            probe = h.Section(name="probe")
+            probe.insert("sweeney")
+            probe.insert("axnode")
             return True
         except ValueError:
             return False
@@ -80,7 +83,7 @@ def load_mechanisms():
     if not available():          # not auto-loaded from the current directory
         neuron.load_mechanisms(str(HERE), warn_if_already_loaded=False)
     if not available():
-        sys.exit(f"The 'sweeney' mechanism is not compiled. Run `nrnivmodl` in {HERE} first.")
+        sys.exit(f"The 'sweeney' and 'axnode' mechanisms are not compiled. Run `nrnivmodl` in {HERE} first.")
 
 
 def comsol_potential(csv_name, z_nodes_mm):
@@ -201,16 +204,19 @@ def tripolar_potential(z_mm, currents_ma, dist_mm):
     return contact(Z_REC) - 0.5 * references
 
 
-def simulate_site(diameters, phi_fn, recording, amp_ma):
+def simulate_site(diameters, phi_fn, recording, amp_ma, fiber_model="sweeney"):
     """Stimulate every fiber at one location. Returns (t, summed ECAP [mV], n fired).
 
     `recording` is the electrode-to-fiber distance [mm] or a recording
-    function; see Fiber.recorded_potential."""
-    fibers = [Fiber(i, d) for i, d in enumerate(diameters)]
+    function; see Fiber.recorded_potential. `fiber_model` is "sweeney" (the
+    Fiber class above) or "mrg" (fiber_models.py)."""
+    import fiber_models
+    fiber_model = fiber_models.get(fiber_model)
+    fibers = [fiber_model.fiber(i, d) for i, d in enumerate(diameters)]
     fields = [phi_fn(f.z) * amp_ma for f in fibers]
     t_vec = h.Vector().record(h._ref_t, REC_DT)
 
-    h.dt = DT
+    h.dt = fiber_model.dt
     h.finitialize(V_REST)
     h.continuerun(STIM_DELAY)
     for fiber, field in zip(fibers, fields):      # pulse on

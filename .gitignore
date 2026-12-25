@@ -1,3 +1,6 @@
 arm64/
 x86_64/
 __pycache__/
+fem/data/fields_dense.npz
+validation/data/calibration_cells_*.npy
+validation/data/calibration_curves_*.npz

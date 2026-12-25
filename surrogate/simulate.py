@@ -5,6 +5,7 @@
 Run from the repository root, after `nrnivmodl`.
 """
 import argparse
+import gc
 import multiprocessing as mp
 import time
 from pathlib import Path
@@ -25,44 +26,53 @@ DATA_PATH = Path(__file__).parent / "data" / "thresholds.npz"
 class ThresholdFiber:
     """One fiber window with spike detectors near both ends."""
 
-    def __init__(self, d_um, offset_frac=0.0):
+    def __init__(self, d_um, offset_frac=0.0, model="sweeney"):
+        import fiber_models
         import nerve_3D
         from neuron import h
         self.h, self.v_rest = h, nerve_3D.V_REST
-        z = fields.node_positions(d_um, offset_frac)
-        self.fiber = nerve_3D.Fiber(0, d_um, z_start=z[0], n_nodes=fields.N_NODES, record=False)
+        self.model = fiber_models.get(model)
+        z = self.model.node_positions(d_um, offset_frac)
+        self.fiber = self.model.fiber(0, d_um, z_start=z[0], n_nodes=fields.N_NODES, record=False)
+        self._set_node_field = fiber_models.set_node_field
         self.detectors = []
         for i in PROBE_NODES:
             detector = h.APCount(self.fiber.nodes[i](0.5))
             detector.thresh = nerve_3D.SPIKE_THRESHOLD
             self.detectors.append(detector)
 
+    def _apply(self, phi_mv):
+        # a method, not a closure over self: a reference cycle would keep the
+        # fiber's sections alive in NEURON, and every later run would integrate them too
+        self._set_node_field(self.fiber, phi_mv)
+
     def _pulse(self, phi_mv, pw_ms, dt, done):
         """Apply one pulse of this field; stop early once done() is true."""
         h = self.h
-        h.dt = dt
+        h.dt = self.model.dt if dt is None else dt
+        dt = h.dt
         h.finitialize(self.v_rest)
-        self.fiber.set_field(phi_mv)
+        self._apply(phi_mv)
         h.continuerun(pw_ms)
-        self.fiber.set_field(np.zeros_like(phi_mv))
+        self._apply(np.zeros_like(phi_mv))
         while h.t < pw_ms + T_AFTER - dt / 2:
             h.continuerun(min(h.t + CHECK_EVERY, pw_ms + T_AFTER))
             if done():
                 return True
         return False
 
-    def fires(self, phi_mv, pw_ms, dt=DT):
+    def fires(self, phi_mv, pw_ms, dt=None):
         """True if a pulse of this field launches a propagating action potential."""
         return self._pulse(phi_mv, pw_ms, dt, lambda: any(d.n > 0 for d in self.detectors))
 
-    def arrival_time(self, phi_mv, pw_ms, dt=DT):
+    def arrival_time(self, phi_mv, pw_ms, dt=None):
         """Time [ms] after pulse onset at which the action potential passes the
         probe node on the +z side, or nan if the fiber does not fire."""
         detector = self.detectors[1]
         fired = self._pulse(phi_mv, pw_ms, dt, lambda: detector.n > 0)
         return detector.time if fired else np.nan
 
-    def threshold(self, phi_per_ma, pw_ms, dt=DT):
+    def threshold(self, phi_per_ma, pw_ms, dt=None):
         """Smallest stimulus amplitude [mA] that fires the fiber, or nan."""
         lo, hi = None, AMP_MIN
         while not self.fires(phi_per_ma * hi, pw_ms, dt):
@@ -80,8 +90,8 @@ class ThresholdFiber:
         return np.sqrt(lo * hi)
 
 
-def threshold(d_um, offset_frac, phi_per_ma, pw_ms, dt=DT):
-    return ThresholdFiber(d_um, offset_frac).threshold(phi_per_ma, pw_ms, dt)
+def threshold(d_um, offset_frac, phi_per_ma, pw_ms, dt=None, model="sweeney"):
+    return ThresholdFiber(d_um, offset_frac, model).threshold(phi_per_ma, pw_ms, dt)
 
 
 def _init_worker():
@@ -91,8 +101,10 @@ def _init_worker():
 
 def _solve(case):
     start = time.perf_counter()
-    amp = threshold(case["d_um"], case["offset"], case["phi"], case["pw_ms"])
-    return amp, time.perf_counter() - start
+    amp = threshold(case["d_um"], case["offset"], case["phi"], case["pw_ms"], model=case.get("model", "sweeney"))
+    seconds = time.perf_counter() - start
+    gc.collect()                     # nothing of this fiber may be left in NEURON for the next case
+    return amp, seconds
 
 
 def solve_cases(cases, workers):

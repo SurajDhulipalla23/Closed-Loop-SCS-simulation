@@ -1,0 +1,39 @@
+{
+  "all": {
+    "n": 600,
+    "median_abs_pct": 0.10242065502253928,
+    "p95_abs_pct": 0.3378482643080576,
+    "max_abs_pct": 0.8400676672642216
+  },
+  "sites_in_the_block": {
+    "n": 188,
+    "median_abs_pct": 0.09633390943445397,
+    "p95_abs_pct": 0.2898893808621112,
+    "max_abs_pct": 0.4812452655796329
+  },
+  "sites_outside_the_block": {
+    "n": 412,
+    "median_abs_pct": 0.1037829569219606,
+    "p95_abs_pct": 0.3547039345540147,
+    "max_abs_pct": 0.8400676672642216
+  },
+  "diameter_6_to_12_um": {
+    "n": 380,
+    "median_abs_pct": 0.10286477692726947,
+    "p95_abs_pct": 0.31575887514012646,
+    "max_abs_pct": 0.8400676672642216
+  },
+  "diameter_above_12_um": {
+    "n": 220,
+    "median_abs_pct": 0.10242065502253928,
+    "p95_abs_pct": 0.37094643554899215,
+    "max_abs_pct": 0.5756301064054115
+  },
+  "lowest_threshold_quarter": {
+    "n": 152,
+    "median_abs_pct": 0.08115867927932507,
+    "p95_abs_pct": 0.24907729174243823,
+    "max_abs_pct": 0.3113242153689355
+  },
+  "signed_mean_pct": -0.021790430821597945
+}

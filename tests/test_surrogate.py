@@ -59,6 +59,20 @@ def test_threshold_rises_with_distance_and_falls_with_pulse_width(simulate):
 
 # --- the committed model and dataset ---------------------------------------
 
+@pytest.mark.parametrize("model", ["sweeney", "mrg"])
+def test_a_threshold_search_leaves_no_fiber_behind(simulate, model):
+    """A fiber left alive in NEURON is integrated with every later one, which
+    made long runs slow down case by case."""
+    from neuron import h
+    import fiber_models
+    d_um = 10.0
+    z = fiber_models.get(model).node_positions(d_um, 0.0)
+    phi = fields.point_source_field(z, fields.sources_for("monopolar", 3.0))
+    before = len(list(h.allsec()))
+    simulate._solve(dict(d_um=d_um, offset=0.0, phi=phi, pw_ms=0.1, model=model))
+    assert len(list(h.allsec())) == before
+
+
 @pytest.fixture(scope="module")
 def trained():
     import json

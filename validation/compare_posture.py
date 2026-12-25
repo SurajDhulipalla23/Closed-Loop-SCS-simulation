@@ -37,13 +37,13 @@ PULSE_WIDTHS_MS = (0.09, 0.12, 0.15, 0.2, 0.3)     # the range of the clinical r
 
 def current_at_recruitment(plant, distance_mm, fraction):
     """Smallest current [mA] that recruits this fraction of the fibers."""
-    return float(np.quantile(plant.thresholds(distance_mm), fraction, method="higher"))
+    return plant.recruitment_current(fraction, distance_mm)
 
 
-def growth_curve(plant, distance_mm, sweep_factor=SWEEP_FACTOR):
+def growth_curve(plant, distance_mm, sweep_factor=SWEEP_FACTOR, step=CURRENT_STEP_MA):
     """ECAP amplitude against current, swept as in the published model."""
     top = sweep_factor * current_at_recruitment(plant, distance_mm, RECRUITED_AT_PT)
-    current = np.arange(CURRENT_STEP_MA, top + CURRENT_STEP_MA, CURRENT_STEP_MA)
+    current = np.arange(step, top + step, step)
     ecap, fraction = np.array([plant.ecap(i, distance_mm) for i in current]).T
     return current, ecap, fraction
 
@@ -52,8 +52,10 @@ def fit_hinge(current, ecap):
     """Least-squares fit of ECAP = growth_rate * max(0, current - threshold).
     Returns the ECAP threshold [mA] and the growth rate [uV/mA]."""
     best = (np.inf, np.nan, np.nan)
-    for threshold in np.arange(current[0], current[-1], CURRENT_STEP_MA / 2):
+    for threshold in np.arange(current[0], current[-1], (current[1] - current[0]) / 2):
         x = np.clip(current - threshold, 0.0, None)
+        if not x.any():
+            continue
         slope = float(x @ ecap / (x @ x))
         error = float(np.sum((ecap - slope * x) ** 2))
         if error < best[0]:
@@ -61,8 +63,8 @@ def fit_hinge(current, ecap):
     return best[1], best[2]
 
 
-def features(plant, distance_mm, sweep_factor=SWEEP_FACTOR):
-    current, ecap, fraction = growth_curve(plant, distance_mm, sweep_factor)
+def features(plant, distance_mm, sweep_factor=SWEEP_FACTOR, step=CURRENT_STEP_MA):
+    current, ecap, fraction = growth_curve(plant, distance_mm, sweep_factor, step)
     threshold, growth = fit_hinge(current, ecap)
     return dict(distance_mm=float(distance_mm), ecap_threshold_ma=threshold, growth_rate_uv_per_ma=growth,
                 sweep_top_ma=float(current[-1]), ecap_at_top_uv=float(ecap[-1]),

@@ -79,6 +79,90 @@ class EcapPlant:
         self.posture_range = tuple(float(v) for v in stored("posture_range", DISTANCE_RANGE_MM))
         self.baseline = float(stored("baseline", BASELINE_MM))
         self.max_current = float(stored("max_current", 30.0))
+        # How many real fibers each simulated fiber stands for, relative to
+        # the others (mean 1). Changing it turns one simulated population into
+        # another without new simulations: see with_weights().
+        self.weights = np.ones(self.n_fibers)
+        self.site = stored("site", None)
+        # Finer recruitment (with_cells): thresholds of the sub-fibers of each
+        # fiber's cell, shape (fibers, threshold grid, sub-fibers). None =
+        # each fiber is recruited all at once when the current passes its
+        # threshold.
+        self.cells = None
+        self._cell_cache = (None, None)
+
+    def with_thresholds(self, thresholds_ma):
+        """A copy of this plant with other thresholds [mA], shape (fibers,
+        threshold grid): for instance the surrogate's thresholds at another
+        pulse width. The stored waveforms are kept."""
+        import copy
+        thresholds_ma = np.asarray(thresholds_ma, float)
+        if thresholds_ma.shape != self.thresholds_ma.shape:
+            raise ValueError(f"thresholds must have shape {self.thresholds_ma.shape}")
+        other = copy.copy(self)
+        other.thresholds_ma = thresholds_ma
+        return other
+
+    def with_cells(self, cell_thresholds_ma):
+        """A copy of this plant with finer recruitment. A simulated fiber
+        stands for all fibers of its cell (a patch of the cord and a band of
+        diameters). Given the thresholds of many sub-fibers spread over each
+        cell, shape (fibers, threshold grid, sub-fibers), the fraction of a
+        cell that is recruited is the fraction of its sub-fibers above
+        threshold, and the cell contributes that fraction of its fiber's
+        waveform. The recruitment curve then has fibers x sub-fibers steps
+        instead of n_fibers, which matters when only a few percent of the
+        fibers are recruited. Sub-fiber thresholds are cheap: they come from
+        the surrogate (validation/calibrate.py)."""
+        import copy
+        cells = np.asarray(cell_thresholds_ma)
+        if cells.ndim != 3 or cells.shape[:2] != self.thresholds_ma.shape:
+            raise ValueError(f"cell thresholds must have shape {self.thresholds_ma.shape} + (sub-fibers,)")
+        other = copy.copy(self)
+        other.cells, other._cell_cache = cells, (None, None)
+        return other
+
+    def recruited(self, current_ma, distance_mm, thresholds=None):
+        """Fraction of each fiber's cell recruited at this current: 0 or 1,
+        or anything between with with_cells()."""
+        if self.cells is None:
+            thresholds = self.thresholds(distance_mm) if thresholds is None else thresholds
+            return (current_ma >= thresholds).astype(float)
+        if self._cell_cache[0] != distance_mm:
+            j, f = _interp_weights(self.threshold_grid, self._fiber_distances(distance_mm))
+            f = f[:, None]
+            self._cell_cache = (distance_mm, np.sort((1 - f) * self.cells[self._rows, j]
+                                                     + f * self.cells[self._rows, j + 1], axis=1))
+        sub = self._cell_cache[1]
+        return (sub <= current_ma).sum(axis=1) / sub.shape[1]
+
+    def with_weights(self, weights):
+        """A copy of this plant whose fibers count `weights` times each, in
+        the ECAP and in the recruited fraction. Weights are rescaled to a mean
+        of 1, so the population still stands for the same number of fibers."""
+        import copy
+        weights = np.asarray(weights, float)
+        if weights.shape != (self.n_fibers,) or np.any(weights < 0) or weights.sum() <= 0:
+            raise ValueError("need one non-negative weight per fiber, not all zero")
+        other = copy.copy(self)
+        other.weights = weights * (self.n_fibers / weights.sum())
+        return other
+
+    def recruitment_current(self, fraction, distance_mm):
+        """Smallest current [mA] that recruits this fraction of the fibers."""
+        thresholds = self.thresholds(distance_mm)
+        if self.cells is not None:
+            lo, hi = 0.0, float(2 * thresholds.max())
+            for _ in range(50):
+                mid = 0.5 * (lo + hi)
+                reached = self.weights @ self.recruited(mid, distance_mm, thresholds) >= fraction * self.weights.sum()
+                lo, hi = (lo, mid) if reached else (mid, hi)
+            return hi
+        if np.all(self.weights == self.weights[0]):
+            return float(np.quantile(thresholds, fraction, method="higher"))
+        order = np.argsort(thresholds)
+        reached = np.cumsum(self.weights[order]) >= fraction * self.weights.sum() - 1e-9
+        return float(thresholds[order][np.argmax(reached)])
 
     def _fiber_distances(self, distance_mm):
         return np.clip(distance_mm, *self.posture_range) + self.site_offset
@@ -101,7 +185,8 @@ class EcapPlant:
     def waveform(self, current_ma, distance_mm):
         """Recorded potential over time [uV] and the fraction of fibers recruited."""
         thresholds = self.thresholds(distance_mm)
-        fired = np.flatnonzero(current_ma >= thresholds)
+        share = self.recruited(current_ma, distance_mm, thresholds) * self.weights
+        fired = np.flatnonzero(share > 1e-6)
         if len(fired) == 0:
             return np.zeros_like(self.t), 0.0
         distance = self._fiber_distances(distance_mm)[fired]
@@ -109,13 +194,14 @@ class EcapPlant:
         waves = (1 - f)[:, None] * self.templates_uv[fired, j] + f[:, None] * self.templates_uv[fired, j + 1]
 
         # shift each waveform in time by its fiber's firing delay
-        shift = self.delays(fired, current_ma / thresholds[fired], distance) / self._dt
+        drive = np.maximum(current_ma / thresholds[fired], DRIVE_GRID[0])
+        shift = self.delays(fired, drive, distance) / self._dt
         whole = np.floor(shift).astype(int)
         part = (shift - whole)[:, None]
         src = np.clip(self._samples[None, :] - whole[:, None], 0, len(self.t) - 1)
         earlier = np.clip(src - 1, 0, len(self.t) - 1)
         waves = (1 - part) * np.take_along_axis(waves, src, axis=1) + part * np.take_along_axis(waves, earlier, axis=1)
-        return waves.sum(axis=0), len(fired) / self.n_fibers
+        return share[fired] @ waves, float(share[fired].sum()) / self.n_fibers
 
     def ecap(self, current_ma, distance_mm):
         """N1-P2 amplitude [uV] and the fraction of fibers recruited."""
