@@ -2395,6 +2395,7 @@
     ]
   ],
   "pulse": "biphasic",
+  "second_phase": "measured factor",
   "anatomy": {
     "zander_2020": {
       "steepness_per_um": 0.7716592922203903,

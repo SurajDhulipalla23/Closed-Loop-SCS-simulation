@@ -110,14 +110,18 @@ without NEURON.
 
 ## Limitations
 
+These are the limits of the surrogate described on this page. The first
+three were lifted later, each with new NEURON data: finite-element fields in
+[fem/](../fem/README.md), the MRG fiber and its sensory variant in
+[mrg/](../mrg/README.md), and biphasic pulses in
+[mrg/](../mrg/README.md#both-pulse-shapes).
+
 - **Analytic fields only.** Training and testing use point sources in a
   homogeneous medium. The repository's COMSOL exports are not used because the
-  potential in them is flat along the fibers. The surrogate takes any potential
-  sampled at the nodes, so it can be evaluated on finite-element fields once
-  those are corrected, but that has not been done.
+  potential in them is flat along the fibers.
 - **One fiber model.** Sweeney nodes with perfectly insulating myelin. A more
-  detailed model (for example MRG) would need a new dataset, and the diameter
-  invariance used here would no longer be exact.
+  detailed model (for example MRG) needs a new dataset, and the diameter
+  invariance used here is no longer exact.
 - **Rectangular monophasic pulses.** No biphasic pulses, no pulse trains.
 - **Thresholds, not waveforms.** The surrogate says whether a fiber fires, not
   what the recorded ECAP looks like.

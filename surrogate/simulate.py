@@ -20,14 +20,18 @@ T_AFTER = 2.0                     # [ms] simulated after the pulse ends
 DT = 0.001                        # [ms] backward Euler; thresholds are within ~1 % of dt -> 0
 CHECK_EVERY = 0.25                # [ms] stop a run early once a spike is detected
 PROBE_NODES = (5, fields.N_NODES - 6)
+GAP_MS = 0.03                     # [ms] between the two phases of a biphasic pulse, as in the patients' stimulators
 DATA_PATH = Path(__file__).parent / "data" / "thresholds.npz"
 
 
 class ThresholdFiber:
     """One fiber window with spike detectors near both ends."""
 
-    def __init__(self, d_um, offset_frac=0.0, model="sweeney"):
+    def __init__(self, d_um, offset_frac=0.0, model="sweeney", gap_ms=None):
+        """With `gap_ms` the pulse is biphasic: the phase given, a gap of
+        that length, then an equal phase of the opposite sign."""
         import fiber_models
+        self.gap_ms = gap_ms
         import nerve_3D
         from neuron import h
         self.h, self.v_rest = h, nerve_3D.V_REST
@@ -51,12 +55,19 @@ class ThresholdFiber:
         h = self.h
         h.dt = self.model.dt if dt is None else dt
         dt = h.dt
-        h.finitialize(self.v_rest)
+        self.fiber.initialize() if hasattr(self.fiber, "initialize") else h.finitialize(self.v_rest)
         self._apply(phi_mv)
         h.continuerun(pw_ms)
         self._apply(np.zeros_like(phi_mv))
-        while h.t < pw_ms + T_AFTER - dt / 2:
-            h.continuerun(min(h.t + CHECK_EVERY, pw_ms + T_AFTER))
+        end = pw_ms
+        if self.gap_ms is not None:
+            h.continuerun(pw_ms + self.gap_ms)
+            self._apply(-phi_mv)
+            end = 2 * pw_ms + self.gap_ms
+            h.continuerun(end)
+            self._apply(np.zeros_like(phi_mv))
+        while h.t < end + T_AFTER - dt / 2:
+            h.continuerun(min(h.t + CHECK_EVERY, end + T_AFTER))
             if done():
                 return True
         return False
@@ -90,8 +101,8 @@ class ThresholdFiber:
         return np.sqrt(lo * hi)
 
 
-def threshold(d_um, offset_frac, phi_per_ma, pw_ms, dt=None, model="sweeney"):
-    return ThresholdFiber(d_um, offset_frac, model).threshold(phi_per_ma, pw_ms, dt)
+def threshold(d_um, offset_frac, phi_per_ma, pw_ms, dt=None, model="sweeney", gap_ms=None):
+    return ThresholdFiber(d_um, offset_frac, model, gap_ms).threshold(phi_per_ma, pw_ms, dt)
 
 
 def _init_worker():
@@ -101,7 +112,8 @@ def _init_worker():
 
 def _solve(case):
     start = time.perf_counter()
-    amp = threshold(case["d_um"], case["offset"], case["phi"], case["pw_ms"], model=case.get("model", "sweeney"))
+    amp = threshold(case["d_um"], case["offset"], case["phi"], case["pw_ms"], model=case.get("model", "sweeney"),
+                    gap_ms=case.get("gap_ms"))
     seconds = time.perf_counter() - start
     gc.collect()                     # nothing of this fiber may be left in NEURON for the next case
     return amp, seconds

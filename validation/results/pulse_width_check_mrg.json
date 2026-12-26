@@ -1,0 +1,81 @@
+{
+  "model": "mrg",
+  "postures_mm": [
+    2.25,
+    4.5
+  ],
+  "pulse_widths_ms": [
+    0.1,
+    0.15,
+    0.2
+  ],
+  "fibers_per_posture": 40,
+  "diameter_um": {
+    "min": 7.951209340501649,
+    "max": 14.550286457348559
+  },
+  "neuron": {
+    "chronaxie_us": {
+      "median": 597.0908579690539,
+      "by_posture": {
+        "2.25 mm": 541.934616184052,
+        "4.5 mm": 637.226207340847
+      }
+    },
+    "threshold_ratio_shortest_over_longest": 1.7491353696155234
+  },
+  "calibration_network": {
+    "chronaxie_us": {
+      "median": 587.245243486064,
+      "by_posture": {
+        "2.25 mm": 520.549831333113,
+        "4.5 mm": 636.275343094534
+      }
+    },
+    "threshold_ratio_shortest_over_longest": 1.7459117045604913,
+    "signed_error_pct_by_pulse_width": [
+      0.14195624698459808,
+      0.1366778251164158,
+      0.1316467254806497
+    ],
+    "median_abs_error_pct": 0.5099130143914055,
+    "max_abs_error_pct": 1.2472168865783284,
+    "chronaxie_error_us": -16.029576982827393
+  },
+  "general_network": {
+    "chronaxie_us": {
+      "median": 676.6550407838162,
+      "by_posture": {
+        "2.25 mm": 610.4892135042459,
+        "4.5 mm": 727.7946676395238
+      }
+    },
+    "threshold_ratio_shortest_over_longest": 1.7718301448645617,
+    "signed_error_pct_by_pulse_width": [
+      1.1214303008161397,
+      0.381083074889621,
+      -0.22788241707120682
+    ],
+    "median_abs_error_pct": 0.742475011251631,
+    "max_abs_error_pct": 2.3352821407377933,
+    "chronaxie_error_us": 67.02097272048144
+  },
+  "cathodic_network_times_factor": {
+    "chronaxie_us": {
+      "median": 550.0829884903167,
+      "by_posture": {
+        "2.25 mm": 519.8730646992356,
+        "4.5 mm": 577.3038862179943
+      }
+    },
+    "threshold_ratio_shortest_over_longest": 1.7333442884430497,
+    "signed_error_pct_by_pulse_width": [
+      2.032296034560188,
+      2.4897229104016705,
+      2.7712107209928116
+    ],
+    "median_abs_error_pct": 2.370778682401109,
+    "max_abs_error_pct": 7.216688205614008,
+    "chronaxie_error_us": -44.1311115472119
+  }
+}

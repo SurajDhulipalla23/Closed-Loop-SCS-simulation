@@ -163,3 +163,136 @@ def test_saved_mrg_surrogate_matches_neuron_on_a_fresh_case():
     log_thr, _ = train.load_ensemble(model.surrogate_path).predict(
         dict(shape=shape, scale=scale, d_um=np.array([d_um]), log_pw=np.array([np.log10(pw_ms)])))
     assert 10 ** log_thr[0] == pytest.approx(simulate.threshold(d_um, offset, phi[0], pw_ms, model="mrg"), rel=0.04)
+
+
+# --- the sensory variant ---------------------------------------------------------
+
+def test_sensory_variant_rests_where_the_published_model_does():
+    from mrg import validate
+    state = validate.resting_state(10.0, watch_ms=5.0)
+    assert state["rest_mv"]["node"] == pytest.approx(mrg.SENSORY_V_REST, abs=0.01)
+    assert state["rest_mv"]["stin"] > state["rest_mv"]["node"] + 1.5      # Ih holds the internode above the node
+    assert state["largest_drift_mv"] < 0.01
+
+
+def test_sensory_variant_conducts_and_recovers_faster_than_the_mrg_fiber():
+    from mrg import validate
+    sensory = validate.propagation(10.0, 0.0025, fiber_models.get("mrg_sensory"))
+    motor = validate.propagation(10.0, 0.0025)
+    assert 40 < sensory["velocity_m_per_s"] < 60
+    assert sensory["half_width_ms"] < motor["half_width_ms"]              # fast potassium channels at the node
+
+
+def test_sensory_variant_has_the_shorter_chronaxie():
+    from mrg import validate
+    from surrogate import simulate
+    row = validate.strength_duration(11.0, 0, 3.2, (0.1, 0.3), ("mrg", "mrg_sensory"), simulate.GAP_MS)
+    ratio = {name: row[name]["threshold_ma"][0] / row[name]["threshold_ma"][1] for name in ("mrg", "mrg_sensory")}
+    assert ratio["mrg_sensory"] < 0.98 * ratio["mrg"]                     # gains less from a longer pulse
+    assert row["mrg_sensory"]["chronaxie_us"] < 0.9 * row["mrg"]["chronaxie_us"]
+
+
+def test_second_phase_raises_the_threshold_in_neuron():
+    from fem import fields, population
+    from surrogate import simulate
+    field = fields.load(fields.DORSAL_HALF_PATH)
+    offset = fiber_models.get("mrg").node_offset(9.0)
+    phi = population.stimulus(field, np.array([9.0]), np.array([offset]), np.array([0]), 3.2, model="mrg")[0]
+    one = simulate.threshold(9.0, offset, phi, 0.1, model="mrg")
+    two = simulate.threshold(9.0, offset, phi, 0.1, model="mrg", gap_ms=simulate.GAP_MS)
+    assert 1.05 < two / one < 1.35
+
+
+def test_pulse_shape_surrogate_is_as_accurate_for_either_pulse():
+    from pathlib import Path
+    saved = json.loads((Path(mrg.__file__).parent / "results" / "surrogate_pulse_shape.json").read_text())
+    for name in ("test", "unseen_configuration", "unseen_sites"):
+        row = saved["sets"][name]
+        assert row["cathodic"]["median_pct"] < 1.5 and row["biphasic"]["median_pct"] < 1.5
+        assert row["biphasic"]["p95_pct"] < 5
+        # a network that has only seen one phase is several times worse on biphasic pulses
+        assert row["biphasic_ignoring_second_phase"]["median_pct"] > 4 * row["biphasic"]["median_pct"]
+    effect = saved["second_phase_changes_threshold"]["cathodic_first"]
+    assert 5 < effect["median_pct"] < 20
+
+
+def test_sensory_surrogate_is_accurate():
+    from pathlib import Path
+    saved = json.loads((Path(mrg.__file__).parent / "results" / "surrogate_sensory.json").read_text())
+    for name in ("test", "unseen_sites"):
+        assert saved["sets"][name]["biphasic"]["median_pct"] < 1.0
+        assert saved["sets"][name]["biphasic"]["p95_pct"] < 5
+    # an electrode configuration it never saw is where it is weakest, as for the MRG fiber
+    unseen = saved["sets"]["unseen_configuration"]["biphasic"]
+    assert saved["sets"]["test"]["biphasic"]["median_pct"] < unseen["median_pct"] < 3
+
+
+def test_more_neuron_runs_remove_the_large_errors_more_than_the_typical_one():
+    from pathlib import Path
+    saved = json.loads((Path(mrg.__file__).parent / "results" / "learning_curve.json").read_text())
+    rows = saved["sizes"]
+    assert [row["n_train"] for row in rows] == [90, 180, 360, 720, 1440, 2880]
+    for name in ("test", "unseen_configuration", "unseen_sites"):
+        median = [row[name]["median_pct"] for row in rows]
+        tail = [row[name]["p95_pct"] for row in rows]
+        assert median[0] < 1.6 and median[-1] < 1.0            # 90 thresholds are already within 1.6%
+        assert median[0] / median[-1] < 2.0 < tail[0] / tail[-1]
+        assert max(row[name]["max_pct"] for row in rows[:3]) > 1.5 * rows[-1][name]["max_pct"]
+
+
+def test_saved_biphasic_surrogates_match_neuron_on_a_fresh_case():
+    """One guarded-cathode threshold neither ensemble has seen, biphasic pulse, against NEURON."""
+    from control import plant_fem
+    from fem import fields, population
+    from surrogate import simulate
+    from validation.population import CONFIGURATIONS
+    field = fields.load(fields.DORSAL_HALF_PATH)
+    contacts = CONFIGURATIONS["clinical"]["contacts"]
+    d_um, site, pw_ms, posture = 10.4, 11, 0.2, 5                          # posture: index of a solved CSF thickness
+    for name in ("mrg", "mrg_sensory"):
+        offset = fiber_models.get(name).node_offset(d_um)
+        predicted = plant_fem.surrogate_thresholds(field, np.array([d_um]), np.array([offset]), np.array([site]),
+                                                   contacts, name, pw_ms, biphasic=True)[0, posture]
+        phi = population.stimulus(field, np.array([d_um]), np.array([offset]), np.array([site]),
+                                  field.dcsf[posture], contacts, name)[0]
+        assert predicted == pytest.approx(
+            simulate.threshold(d_um, offset, phi, pw_ms, model=name, gap_ms=simulate.GAP_MS), rel=0.04)
+
+
+# --- the networks the calibration uses ---------------------------------------------
+
+def test_population_cases_keep_every_fifth_fiber_out_of_training():
+    from mrg import surrogate
+    cases = surrogate.population_cases("mrg", 80, 40)
+    held = surrogate.population_held_out(1410)
+    assert held.sum() == 282
+    for case in cases:
+        assert held[case["fiber_index"]] == (case["split"] == "population_test")
+        assert case["family"] == "guarded cathode" and case["sign"] == -1.0 and case["gap_ms"] > 0
+        assert surrogate.POPULATION_PW_MS[0] <= case["pw_ms"] <= surrogate.POPULATION_PW_MS[1]
+    share = np.mean([case["most_excitable"] for case in cases])
+    assert 0.5 <= share < 0.75                       # half drawn from the most excitable fifth, plus chance
+
+
+@pytest.mark.parametrize("fiber", ["mrg", "mrg_sensory"])
+def test_population_cases_fix_the_patients_configuration_and_cost_nothing_elsewhere(fiber):
+    from mrg import surrogate
+    saved = json.loads(surrogate.POPULATION_RESULTS_PATHS[fiber].read_text())
+    assert saved["n"]["population_fibers_never_trained_on"] > 120
+    for name in ("population", "population_most_excitable"):
+        row = saved["sets"][name]
+        assert row["with_population_cases"]["median_pct"] < 0.6
+        assert row["with_population_cases"]["median_pct"] < 0.75 * row["general_network"]["median_pct"]
+    for name in ("test", "unseen_sites"):
+        row = saved["sets"][name]
+        assert row["with_population_cases"]["median_pct"] < 1.25 * row["general_network"]["median_pct"]
+
+
+@pytest.mark.parametrize("fiber", ["mrg", "mrg_sensory"])
+def test_calibration_network_reproduces_the_pulse_width_response_of_neuron(fiber):
+    from validation import pulse_shape
+    saved = json.loads(pulse_shape.check_path(fiber).read_text())
+    truth = saved["neuron"]["chronaxie_us"]["median"]
+    assert abs(saved["calibration_network"]["chronaxie_us"]["median"] - truth) < 0.06 * truth
+    assert abs(saved["calibration_network"]["chronaxie_error_us"]) < abs(saved["general_network"]["chronaxie_error_us"])
+    assert saved["calibration_network"]["median_abs_error_pct"] < 0.6

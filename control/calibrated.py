@@ -3,9 +3,11 @@
     python -m control.calibrated          # writes control/data/plant_calibrated.npz
 
 This is the simulator the closed-loop experiments and the MCP server use. It
-is the MRG-fiber simulator with the patients' electrodes
-(control/data/plant_population_mrg_clinical.npz) set up the way the
-calibration to patient recordings says (validation/calibrate.py):
+is the simulator of the sensory MRG fiber with the patients' electrodes
+(control/data/plant_population_mrg_sensory_clinical.npz) set up the way the
+calibration to patient recordings says (validation/calibrate.py). Of the
+three fiber models calibrated, that one fits the posture data best and comes
+closest on the pulse-width data it was not fitted to:
 
 - the patients' pulse: biphasic, at the calibrated pulse width;
 - the fiber population from histology: fiber numbers falling steeply with
@@ -14,14 +16,14 @@ calibration to patient recordings says (validation/calibrate.py):
 - the dorsal CSF thickness seated and lying down, which is what the
   recordings pin down.
 
-The stored file holds what that takes beyond the MRG simulator: thresholds at
+The stored file holds what that takes beyond that simulator: thresholds at
 six pulse widths, the sub-fiber thresholds that resolve recruitment of the
 first few percent of fibers, the best-fitting parameters and draws from their
 posterior. load() gives the simulator at the most probable parameters, or at
 any others.
 
 Building it needs the surrogate thresholds the calibration caches
-(validation/data/calibration_{tables,cells}_mrg.npy, not kept in git).
+(validation/data/calibration_{tables,cells}_mrg_sensory.npy, not kept in git).
 """
 import json
 from pathlib import Path
@@ -32,8 +34,8 @@ from control.plant import EcapPlant
 
 HERE = Path(__file__).parent
 DATA_PATH = HERE / "data" / "plant_calibrated.npz"
-BASE_PATH = HERE / "data" / "plant_population_mrg_clinical.npz"
-MODEL = "mrg"
+MODEL = "mrg_sensory"            # MODEL = "mrg" gives the simulator on the original MRG fiber
+BASE_PATH = HERE / "data" / f"plant_population_{MODEL}_clinical.npz"
 N_UNIT = 30_000                    # the fiber count the stored waveforms are scaled to
 DISCOMFORT_UV = 19.4               # patients' median ECAP at discomfort (Brucker-Hahn et al. 2023)
 DRAWS = 200
@@ -41,14 +43,19 @@ NAMES = ("pulse_width_ms", "steepness_per_um", "csf_seated_mm", "csf_lying_mm", 
 
 
 def build(out=DATA_PATH, draws=DRAWS, seed=0):
+    import fiber_models
     from validation import calibrate
     data = calibrate.HERE / "data"
-    tables = np.load(data / f"calibration_tables_{MODEL}.npy")                 # (pulse widths, fibers, postures)
-    cells = np.load(data / f"calibration_cells_{MODEL}.npy", mmap_mode="r")    # (..., sub-fibers)
     features = np.load(data / f"calibration_features_{MODEL}.npz")
     assert str(features["pulse"]) == "biphasic"
     base = EcapPlant(BASE_PATH)
-    factor = calibrate.biphasic_factor(MODEL, base.diameters)
+    if fiber_models.get(MODEL).biphasic_surrogate() is None:      # cathodic surrogate, times the measured factor
+        cached, factor = MODEL, calibrate.biphasic_factor(MODEL, base.diameters)
+    else:                                                         # thresholds of the biphasic surrogate
+        assert str(features["second_phase"]) == "surrogate"
+        cached, factor = MODEL, np.ones((len(calibrate.PW_GRID), len(base.diameters)))
+    tables = np.load(data / f"calibration_tables_{cached}.npy")                 # (pulse widths, fibers, postures)
+    cells = np.load(data / f"calibration_cells_{cached}.npy", mmap_mode="r")    # (..., sub-fibers)
     reference = int(np.argmin(np.abs(calibrate.PW_GRID - base.pulse_width)))
 
     target = calibrate.targets(json.loads(calibrate.REFERENCE.read_text()))

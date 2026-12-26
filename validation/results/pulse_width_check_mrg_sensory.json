@@ -1,0 +1,63 @@
+{
+  "model": "mrg_sensory",
+  "postures_mm": [
+    2.25,
+    4.5
+  ],
+  "pulse_widths_ms": [
+    0.1,
+    0.15,
+    0.2
+  ],
+  "fibers_per_posture": 40,
+  "diameter_um": {
+    "min": 7.951209340501649,
+    "max": 14.550286457348559
+  },
+  "neuron": {
+    "chronaxie_us": {
+      "median": 510.59601910788354,
+      "by_posture": {
+        "2.25 mm": 471.99932172851254,
+        "4.5 mm": 535.3260455742981
+      }
+    },
+    "threshold_ratio_shortest_over_longest": 1.7186192981224777
+  },
+  "calibration_network": {
+    "chronaxie_us": {
+      "median": 497.5071572498423,
+      "by_posture": {
+        "2.25 mm": 450.5409051482077,
+        "4.5 mm": 532.630331555367
+      }
+    },
+    "threshold_ratio_shortest_over_longest": 1.7132518749463048,
+    "signed_error_pct_by_pulse_width": [
+      0.09939170943688014,
+      0.07786769881631406,
+      0.11689943439733286
+    ],
+    "median_abs_error_pct": 0.5025330951829943,
+    "max_abs_error_pct": 1.3556410075926673,
+    "chronaxie_error_us": -13.6023731328782
+  },
+  "general_network": {
+    "chronaxie_us": {
+      "median": 472.23576540829674,
+      "by_posture": {
+        "2.25 mm": 453.3909307406424,
+        "4.5 mm": 490.2571206722571
+      }
+    },
+    "threshold_ratio_shortest_over_longest": 1.7023697601027248,
+    "signed_error_pct_by_pulse_width": [
+      -2.8469802054073847,
+      -2.2680517041892942,
+      -1.8949383613066528
+    ],
+    "median_abs_error_pct": 2.4201045946045943,
+    "max_abs_error_pct": 4.961525798269495,
+    "chronaxie_error_us": -31.3503767666424
+  }
+}

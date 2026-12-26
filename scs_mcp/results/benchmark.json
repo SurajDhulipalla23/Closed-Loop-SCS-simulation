@@ -1,0 +1,631 @@
+{
+  "model": "claude-opus-5-6",
+  "questions": 18,
+  "summary": {
+    "with_tools": {
+      "correct": 18,
+      "by_kind": {
+        "lookup": [
+          3,
+          3
+        ],
+        "one_call": [
+          5,
+          5
+        ],
+        "several_steps": [
+          7,
+          7
+        ],
+        "judgment": [
+          3,
+          3
+        ]
+      },
+      "numeric_answers": 13,
+      "median_error_pct": 0.0,
+      "largest_error_pct": 0.2,
+      "within_1_pct": 13,
+      "tool_calls": 45,
+      "cost_usd": 1.38,
+      "seconds": 197
+    },
+    "without_tools": {
+      "correct": 15,
+      "by_kind": {
+        "lookup": [
+          3,
+          3
+        ],
+        "one_call": [
+          4,
+          5
+        ],
+        "several_steps": [
+          5,
+          7
+        ],
+        "judgment": [
+          3,
+          3
+        ]
+      },
+      "numeric_answers": 13,
+      "median_error_pct": 2.29,
+      "largest_error_pct": 42.8,
+      "within_1_pct": 4,
+      "tool_calls": 0,
+      "cost_usd": 0.48,
+      "seconds": 163
+    }
+  },
+  "rows": [
+    {
+      "id": "seated_threshold",
+      "kind": "lookup",
+      "question": "What is the model's ECAP threshold in its calibrated seated posture, in mA?",
+      "truth": 3.63,
+      "with_tools": {
+        "reply": "The model's ECAP threshold in its calibrated seated posture is **3.63 mA**. `model_info` reports this baseline value directly; I did not run a separate sweep to re-derive it.\n\n- **Conditions:** the seated posture is a dorsal CSF thickness of 4.1 mm. The pulse is biphasic, cathodic phase first, 200 \u00b5s per phase, with a guarded cathode.\n- **Comparison with patients:** the seated patient value it was fitted to is 4.5 mA, so the model sits about 0.74 standard errors below it.\n\nThis is a research simulation only, not a medical device and not for programming a real stimulator. It was calibrated to four summary statistics from twelve patients in one study, so it represents a median patient, not any individual. Its pulse-width response was not fitted and is too slow. The fiber count and diameter mix come from two secondary readings of one histological study, and the tissue conductivities were not checked against their sources.\n\nANSWER: 3.63",
+        "tool_calls": [
+          "model_info"
+        ],
+        "cost_usd": 0.07356199999999999,
+        "turns": 2,
+        "seconds": 7.8,
+        "error": null,
+        "answer": "3.63",
+        "correct": true,
+        "relative_error": 0.0
+      },
+      "without_tools": {
+        "reply": "The model's ECAP threshold in its calibrated seated posture (dorsal CSF thickness 4.1 mm) is 3.63 mA. The description gives this value both in the baseline figures and in the comparison with patients.\n\nFor context, the patients' median seated threshold was 4.5 mA, so the model sits somewhat below it, by 0.74 standard errors. The figure applies to the model's biphasic, 200 \u00b5s per phase, guarded-cathode pulse, and represents a median patient rather than any individual.\n\nANSWER: 3.63",
+        "tool_calls": [],
+        "cost_usd": 0.03454,
+        "turns": 1,
+        "seconds": 3.9,
+        "error": null,
+        "answer": "3.63",
+        "correct": true,
+        "relative_error": 0.0
+      }
+    },
+    {
+      "id": "fibers_represented",
+      "kind": "lookup",
+      "question": "How many nerve fibers does the simulated population represent?",
+      "truth": 248033,
+      "with_tools": {
+        "reply": "The simulated population represents **248,033 nerve fibers**. These are myelinated dorsal column fibers, 6 to 15.9 \u00b5m in diameter.\n\n- **Simulated versus represented:** the model explicitly simulates only 1,410 fibers. Each one stands for many real fibers, with numbers falling by a factor of e for every 1 \u00b5m of diameter.\n- **Uncertainty:** the count is a calibrated parameter, with a 90% interval of about 98,000 to 279,000. The simulator runs at the most probable point.\n- **Source:** the fiber count and diameter mix come from two secondary readings of one histological study, so treat the figure as approximate.\n\nANSWER: 248033",
+        "tool_calls": [
+          "model_info"
+        ],
+        "cost_usd": 0.0716364,
+        "turns": 2,
+        "seconds": 6.5,
+        "error": null,
+        "answer": "248033",
+        "correct": true,
+        "relative_error": 0.0
+      },
+      "without_tools": {
+        "reply": "The simulated population represents 248,033 nerve fibers (`fibers_represented` in the model description).\n\nThe model does not simulate each of these individually. It simulates 1,410 fibers, with diameters from 6.0 to 15.9 \u00b5m, and weights them by the histological diameter distribution to stand for the full population. The total is a calibrated value with some uncertainty: the 90% interval for the fiber count is 98,000 to 279,000.\n\nANSWER: 248033",
+        "tool_calls": [],
+        "cost_usd": 0.033924,
+        "turns": 1,
+        "seconds": 3.3,
+        "error": null,
+        "answer": "248033",
+        "correct": true,
+        "relative_error": 0.0
+      }
+    },
+    {
+      "id": "chronaxie_verdict",
+      "kind": "lookup",
+      "question": "Is the model's predicted chronaxie within two standard errors of the patients' median? Answer YES or NO.",
+      "truth": "NO",
+      "with_tools": {
+        "reply": "No. The model's predicted chronaxie is outside two standard errors of the patients' median, according to the accuracy figures in the model's own documentation (`model_info`); I did not recompute them.\n\n| | Chronaxie |\n|---|---|\n| Model (sensory MRG fiber, the default) | 492.5 \u00b5s |\n| Patients' median (Brucker-Hahn et al. 2023) | 258.2 \u00b5s |\n| Difference | 2.5 standard errors above the median |\n\n- **Not fitted:** chronaxie was a prediction, not one of the calibration targets. The model responds to pulse width more slowly than patients do, so treat its pulse-width results as qualitative.\n- **Patient spread:** the model's value does fall within the range seen across individual patients (32.2 to 1295.3 \u00b5s). The mismatch is with the median.\n\nThis is a research simulation only, not for programming a real stimulator.\n\nANSWER: NO",
+        "tool_calls": [
+          "model_info"
+        ],
+        "cost_usd": 0.042071,
+        "turns": 2,
+        "seconds": 6.9,
+        "error": null,
+        "answer": "NO",
+        "correct": true,
+        "relative_error": null
+      },
+      "without_tools": {
+        "reply": "No. The model description lists the predicted chronaxie as 492.5 \u00b5s against a patient median of 258.2 \u00b5s, which it reports as 2.5 standard errors off. That is outside two standard errors.\n\nChronaxie was predicted, not fitted, and the description says the model responds to pulse width more slowly than patients do, so any pulse-width result should be treated as qualitative. The model's value does still fall within the range seen across individual patients (32.2 to 1295.3 \u00b5s).\n\nANSWER: NO",
+        "tool_calls": [],
+        "cost_usd": 0.010347,
+        "turns": 1,
+        "seconds": 3.4,
+        "error": null,
+        "answer": "NO",
+        "correct": true,
+        "relative_error": null
+      }
+    },
+    {
+      "id": "ecap_one_pulse",
+      "kind": "one_call",
+      "question": "What ECAP amplitude, in microvolts, does a 4.6 mA pulse produce at a dorsal CSF thickness of 3.4 mm?",
+      "truth": 35.82,
+      "with_tools": {
+        "reply": "The model gives an ECAP amplitude (N1-P2) of **35.82 \u00b5V** for a 4.6 mA pulse at a dorsal CSF thickness of 3.4 mm. About 1.48% of the modelled fibers are recruited.\n\n- **Pulse:** this is the model's fixed setup: biphasic, cathodic phase first, 200 \u00b5s per phase, guarded cathode.\n- **Comfort level:** the result is above 19.4 \u00b5V, the patients' median ECAP at discomfort. The cord here is closer to the lead than in the calibrated seated posture (4.1 mm).\n- **Reliability:** this is a research simulation only, not for programming a real stimulator. It was calibrated to four summary statistics from twelve patients in one study, so it represents a median patient, not any individual. The fiber counts rest on secondary readings of one histological study, and the tissue conductivities were not checked against their sources.\n\nANSWER: 35.82",
+        "tool_calls": [
+          "simulate_ecap",
+          "model_info"
+        ],
+        "cost_usd": 0.0461026,
+        "turns": 3,
+        "seconds": 7.7,
+        "error": null,
+        "answer": "35.82",
+        "correct": true,
+        "relative_error": 0.0
+      },
+      "without_tools": {
+        "reply": "This is an estimate from the model's published summary figures, not a simulator output, as I can't run the model.\n\n**Known points**\n\n| Posture | CSF thickness | ECAP threshold | Growth rate |\n|---|---|---|---|\n| Seated | 4.1 mm | 3.63 mA | about 11.65 \u00b5V/mA |\n| Lying | 2.0 mm | 3.63 \u00d7 (1 \u2212 0.675) \u2248 1.18 mA | 11.65 \u00d7 (1 + 1.735) \u2248 31.9 \u00b5V/mA |\n\n**Interpolating to 3.4 mm**\n- **Threshold:** exponential interpolation gives about 2.5 mA and linear gives about 2.8 mA, so I used about 2.6 mA.\n- **Growth rate:** exponential interpolation gives about 16.3 \u00b5V/mA.\n\n**ECAP at 4.6 mA**\n- The linear estimate is 16.3 \u00d7 (4.6 \u2212 2.6) \u2248 33 \u00b5V.\n- The seated figures suggest the ECAP runs slightly above this straight line. At 5.27 mA the line gives 19.1 \u00b5V, while the model gives 19.4 \u00b5V.\n- 4.6 mA is also further above threshold here (about 1.8 times) than the seated discomfort point (about 1.45 times). More fibers are being recruited there, so I adjusted up slightly to about 35 \u00b5V.\n\nThe main uncertainty is how threshold varies between the two calibrated postures. A plausible range is roughly 29 to 42 \u00b5V. This is above the model's 19.4 \u00b5V discomfort level.\n\nANSWER: 35",
+        "tool_calls": [],
+        "cost_usd": 0.028615,
+        "turns": 1,
+        "seconds": 11.1,
+        "error": null,
+        "answer": "35",
+        "correct": true,
+        "relative_error": 0.02289223897264099
+      }
+    },
+    {
+      "id": "recruitment",
+      "kind": "one_call",
+      "question": "What percentage of the fibers does a 3.0 mA pulse recruit at a dorsal CSF thickness of 2.0 mm?",
+      "truth": 4.268,
+      "with_tools": {
+        "reply": "In the model, a 3.0 mA pulse at a dorsal CSF thickness of 2.0 mm recruits about 4.27% of the fibers. That is roughly 10,590 of the 248,033 fibers represented, and it gives an ECAP of about 82 \u00b5V.\n\n- **Pulse:** biphasic, cathodic phase first, 200 \u00b5s per phase, with a guarded cathode. The ECAP tools hold this fixed.\n- **Posture:** 2.0 mm is the model's calibrated lying-down position, so the cord is close to the lead.\n- **What the percentage means:** it is the share of represented fibers in the dorsal half of the cord, 6 to 15.9 \u00b5m in diameter, weighted by how common each diameter is.\n\nThis is a research simulation only, not for programming a real stimulator. It was calibrated to summary data from twelve patients in one study and stands for a median patient, not any individual. The percentage also depends on an assumed mix of fiber diameters, taken from secondary readings of one histological study.\n\nANSWER: 4.268",
+        "tool_calls": [
+          "model_info",
+          "simulate_ecap"
+        ],
+        "cost_usd": 0.0466448,
+        "turns": 3,
+        "seconds": 8.7,
+        "error": null,
+        "answer": "4.268",
+        "correct": true,
+        "relative_error": 0.0
+      },
+      "without_tools": {
+        "reply": "I estimate that about 2.5% of the fibers fire. This is my own rough estimate from the description: it gives no recruitment figure for this setting, and I can't run the model.\n\n**Position relative to threshold**\n- A CSF thickness of 2.0 mm is the model's calibrated lying posture.\n- The ECAP threshold there is about 3.63 \u00d7 (1 \u2212 0.675) \u2248 1.18 mA, so 3.0 mA is about 2.5 times threshold.\n- The growth rate is about 11.65 \u00d7 2.73 \u2248 32 \u00b5V/mA. That puts the ECAP near 58 \u00b5V, well above the 19.4 \u00b5V discomfort level.\n\n**Share of simulated fibers firing**\n- At 2.0 mm, 4.5 mA with a 0.1 ms pulse fires 291 fibers. If that run used all 1,410 simulated fibers, this is about 21%.\n- Using the model's chronaxie of about 0.5 ms, 3.0 mA at 0.2 ms is roughly equivalent to 5.1 mA at 0.1 ms.\n- That suggests about a quarter of the simulated fibers fire when every diameter counts equally.\n\n**Weighting by real fiber numbers**\n- Recruited percentage counts fibers by their actual numbers, which fall by a factor of e for each 1 \u00b5m of diameter.\n- About 63% of the represented fibers are therefore 6\u20137 \u00b5m, and only about 2% are above 10 \u00b5m.\n- The smallest fibers probably have thresholds 2 to 3 times those of the largest. At 3.0 mA, only the most superficial of them would be starting to fire.\n- Assuming about 1\u20132% recruitment at 6\u20137 \u00b5m, rising to 20% or more for large fibers, the weighted total is a few percent.\n\nThe recruitment assumed at each diameter is my judgment, not a value from the description. A plausible range is about 1\u20135%, and running the model's ECAP tool at 3.0 mA and 2.0 mm would give the actual figure.\n\nANSWER: 2.5",
+        "tool_calls": [],
+        "cost_usd": 0.040163,
+        "turns": 1,
+        "seconds": 15.2,
+        "error": null,
+        "answer": "2.5",
+        "correct": false,
+        "relative_error": 0.4142455482661668
+      }
+    },
+    {
+      "id": "threshold_at_posture",
+      "kind": "one_call",
+      "question": "What is the ECAP threshold, in mA, at a dorsal CSF thickness of 2.6 mm?",
+      "truth": 1.639,
+      "with_tools": {
+        "reply": "At a dorsal CSF thickness of 2.6 mm, the model's ECAP threshold is about 1.64 mA (1.639 mA).\n\n- **How it is defined:** the threshold comes from a hinge fit to the growth curve, from zero up to the discomfort current (2.475 mA here, where the ECAP reaches 19.4 \u00b5V). It is not the first current with any detectable signal; the simulated ECAP is already about 1.5 \u00b5V at 1.6 mA.\n- **Pulse settings:** biphasic, 200 \u00b5s per phase, guarded cathode.\n- **For comparison:** the model's threshold in the calibrated seated posture (4.1 mm) is 3.63 mA.\n\nThis is a research simulation only, not for programming a real stimulator. It was calibrated to four summary statistics from twelve patients in one study, so it represents a median patient, not any individual. Its seated threshold is also lower than the patients' median (3.63 vs 4.5 mA). The fiber counts and diameters rest on a single histological study, and the tissue conductivities were not checked against their sources.\n\nANSWER: 1.639",
+        "tool_calls": [
+          "model_info",
+          "sweep"
+        ],
+        "cost_usd": 0.1187794,
+        "turns": 3,
+        "seconds": 8.7,
+        "error": null,
+        "answer": "1.639",
+        "correct": true,
+        "relative_error": 0.0
+      },
+      "without_tools": {
+        "reply": "The description gives no threshold at 2.6 mm, so this is an estimate interpolated between its two calibrated postures, not a model run.\n\n**Known points**\n- Seated, 4.1 mm: the threshold is 3.63 mA.\n- Lying, 2.0 mm: the threshold change is -67.53%, taken as relative to seated. That gives 3.63 \u00d7 (1 \u2212 0.6753) \u2248 1.18 mA.\n\n**Interpolating to 2.6 mm**\n\n| Assumed shape | Threshold (mA) |\n|---|---|\n| Exponential in thickness | 1.63 |\n| Quadratic in thickness (a + k\u00b7d\u00b2) | 1.71 |\n| Power law in thickness | 1.78 |\n| Linear | 1.88 |\n\nThresholds usually rise faster than linearly as the fibers get farther from the electrode, so the linear value is probably too high. The three curved shapes cluster around 1.7 mA, which I take as the best estimate. The spread between shapes suggests an uncertainty of about 0.1 to 0.2 mA.\n\nANSWER: 1.7",
+        "tool_calls": [],
+        "cost_usd": 0.020279,
+        "turns": 1,
+        "seconds": 8.8,
+        "error": null,
+        "answer": "1.7",
+        "correct": true,
+        "relative_error": 0.037217815741305636
+      }
+    },
+    {
+      "id": "current_for_target",
+      "kind": "one_call",
+      "question": "What is the smallest current, in mA, that produces an ECAP of at least 15 microvolts at a dorsal CSF thickness of 3.0 mm?",
+      "truth": 2.889,
+      "with_tools": {
+        "reply": "At a dorsal CSF thickness of 3.0 mm, the smallest current that gives an ECAP of at least 15 \u00b5V is about 2.89 mA.\n\nA sweep in 0.005 mA steps puts the crossing between two points:\n\n| Current (mA) | ECAP (\u00b5V) |\n|---|---|\n| 2.885 | 14.97 |\n| 2.890 | 15.08 |\n\nThe model's `propose_settings` tool gives 2.9 mA (15.44 \u00b5V), which is consistent but coarser.\n\nThis is a research simulation only, not for programming a real stimulator:\n- **Calibration:** the model was fitted to four summary statistics from twelve patients in one study, so it represents a median patient, not any individual.\n- **Pulse width:** its response to pulse width was not fitted and is too slow. This result applies to the model's fixed 200 \u00b5s per phase, guarded-cathode pulse.\n- **Inputs:** the fiber count and diameter mix come from secondary readings of one histological study, and the tissue conductivities were not checked against their sources.\n\nANSWER: 2.89",
+        "tool_calls": [
+          "model_info",
+          "propose_settings",
+          "sweep"
+        ],
+        "cost_usd": 0.0678522,
+        "turns": 4,
+        "seconds": 11.9,
+        "error": null,
+        "answer": "2.89",
+        "correct": true,
+        "relative_error": 0.0003461405330565365
+      },
+      "without_tools": {
+        "reply": "The model can't be run here, so this is an estimate interpolated from the two calibrated postures in its description.\n\n**Known points**\n- **Seated (4.1 mm):** the threshold is 3.63 mA and the growth rate is about 11.6 \u00b5V/mA. The ECAP reaches 19.4 \u00b5V at 5.27 mA, which fits a nearly linear rise from about zero at threshold. An ECAP of 15 \u00b5V therefore needs about 3.63 + 15/11.7 \u2248 4.9 mA.\n- **Lying (2.0 mm):** the threshold is 67.5% lower, at about 1.18 mA. The growth rate is 173% higher, at about 31.9 \u00b5V/mA. An ECAP of 15 \u00b5V therefore needs about 1.18 + 15/31.9 \u2248 1.65 mA.\n\n**Interpolating to 3.0 mm**\n- If current varies exponentially with CSF thickness, the answer is about 2.8 mA.\n- If it follows a power law in thickness, the answer is about 3.05 mA.\n- Interpolating threshold (about 2.1 mA) and growth rate (about 19 \u00b5V/mA) separately gives 2.1 + 15/19 \u2248 2.9 mA.\n\nMy best estimate is about 2.9 mA, with a plausible range of roughly 2.7 to 3.1 mA. The main uncertainty is the shape of the curve between the two postures, which the description doesn't give. The figure applies to the model's median patient and its 200 \u00b5s per phase guarded-cathode pulse, and it is not for programming a real stimulator.\n\nANSWER: 2.9",
+        "tool_calls": [],
+        "cost_usd": 0.029147000000000003,
+        "turns": 1,
+        "seconds": 11.0,
+        "error": null,
+        "answer": "2.9",
+        "correct": true,
+        "relative_error": 0.0038075458636206722
+      }
+    },
+    {
+      "id": "single_fiber",
+      "kind": "one_call",
+      "question": "What is the threshold, in mA, of a single 12 um fiber of the original MRG fiber model (not its sensory variant) for a single-phase cathodic pulse of 0.2 ms with a monopolar electrode configuration at a dorsal CSF thickness of 3.0 mm? Use the default fiber position.",
+      "truth": 1.926,
+      "with_tools": {
+        "reply": "The model gives a threshold of about **1.93 mA** (1.926 mA) for this fiber.\n\n- **Settings:** original MRG fiber, 12 \u00b5m diameter, one cathodic phase of 0.2 ms, monopolar electrode, 3.0 mm dorsal CSF thickness.\n- **Fiber position:** the default, 0.2 mm below the dorsal cord surface and 0.2 mm from the midline.\n- **Reliability:** all inputs are within the trained range, and the five networks behind the estimate disagree by only 0.27%. The published errors against the full NEURON model (about 0.6%) are for biphasic pulses, so they don't directly cover this single-phase case.\n\nThis is a research simulation only, not for programming a real stimulator. It represents a median patient, and its tissue conductivities were not checked against their sources. The model's response to pulse width was not fitted to patients and is too slow, so treat how this threshold depends on pulse width as qualitative.\n\nANSWER: 1.926",
+        "tool_calls": [
+          "model_info",
+          "fiber_thresholds"
+        ],
+        "cost_usd": 0.0540324,
+        "turns": 3,
+        "seconds": 8.8,
+        "error": null,
+        "answer": "1.926",
+        "correct": true,
+        "relative_error": 0.0
+      },
+      "without_tools": {
+        "reply": "I can't run the model, and its description doesn't give this threshold, so this is a rough estimate based on the figures it does give.\n\n**Starting point:** The ECAP threshold is 3.63 mA at 4.1 mm of CSF. It falls by 67.5% to about 1.2 mA at 2.0 mm. Interpolating between these on a log scale gives about 2 mA at 3.0 mm. That figure is for the sensory fiber, a guarded cathode and a biphasic pulse.\n\n**Adjustments to your case (my judgement, not from the description):**\n- **Electrode:** a monopolar configuration usually has a lower threshold than a guarded cathode, because the neighbouring anodes no longer oppose the field.\n- **Pulse:** a single-phase pulse has a somewhat lower threshold than a biphasic one, because there is no reversal phase to cancel activation.\n- **Fiber model:** the original MRG fiber appears slightly more excitable than the sensory variant (model rheobase 0.8 vs 1.0 mA).\n- **Diameter:** a 12 um fiber has a higher threshold than the largest fibers (up to 15.9 um), which are the easiest to recruit.\n- **Position:** the description doesn't say what the default fiber position is. I assumed it is near the dorsal surface, close to the midline. A deeper or more lateral fiber would have a higher threshold.\n\nThese effects partly cancel, leaving an estimate of about 2 mA, with a plausible range of roughly 1.3 to 3 mA. For the actual value, run the fiber threshold tool with `fiber_model='mrg'`, single-phase pulse, monopolar, 12 um, 0.2 ms and 3.0 mm. All of these are within its trained range, where its median error against NEURON is about 0.6%.\n\nANSWER: 2.0",
+        "tool_calls": [],
+        "cost_usd": 0.028131000000000003,
+        "turns": 1,
+        "seconds": 10.3,
+        "error": null,
+        "answer": "2.0",
+        "correct": true,
+        "relative_error": 0.03842159916926276
+      }
+    },
+    {
+      "id": "lying_down_at_fixed_current",
+      "kind": "several_steps",
+      "question": "A stimulator is set to the smallest current that gives an ECAP of at least 10 microvolts in the calibrated seated posture. The patient lies down (the calibrated lying posture) and the current stays the same. What is the ECAP then, in microvolts?",
+      "truth": 236.06,
+      "with_tools": {
+        "reply": "With the current left unchanged, the ECAP rises from about 10 \u00b5V seated to about 237 \u00b5V lying down.\n\n- **Current:** in the seated posture (4.1 mm CSF), a fine sweep in 0.005 mA steps first reaches 10 \u00b5V at about 4.505 mA. The ECAP is 9.99 \u00b5V at 4.500 mA and 10.04 \u00b5V at 4.505 mA.\n- **Lying down:** in the calibrated lying posture (2.0 mm CSF), 4.505 mA gives 236.6 \u00b5V. That is roughly 24 times the seated value and far above the patients' median ECAP at discomfort (19.4 \u00b5V).\n\nThe `propose_settings` tool suggests 4.55 mA instead, apparently because it searches in coarser current steps. That current gives 10.64 \u00b5V seated and 242.2 \u00b5V lying. I used the finer sweep because you asked for the smallest current.\n\n**Limits of the model:** this is a research simulation only, not for programming a real stimulator.\n- It is calibrated to four summary statistics from twelve patients in one study, so it stands for a median patient, not any individual.\n- Its pulse-width response was not fitted and is too slow.\n- The fiber count and diameter mix come from two secondary readings of one histological study.\n- The tissue conductivities were not checked against their sources.\n- The lying value is far above the ECAP range used for calibration, so treat its exact size with caution.\n\nANSWER: 236.6",
+        "tool_calls": [
+          "model_info",
+          "propose_settings",
+          "simulate_ecap",
+          "sweep"
+        ],
+        "cost_usd": 0.08019119999999999,
+        "turns": 5,
+        "seconds": 12.6,
+        "error": null,
+        "answer": "236.6",
+        "correct": true,
+        "relative_error": 0.002287554011691909
+      },
+      "without_tools": {
+        "reply": "The ECAP after lying down should be about 135 \u00b5V. This is an estimate from the model's published summary numbers, since I can't run the model.\n\n**Current set when seated**\n- The seated threshold is 3.63 mA and the growth rate is about 11.6 \u00b5V/mA.\n- Reaching 10 \u00b5V therefore takes about 3.63 + 10/11.6 \u2248 4.5 mA. This is close to the model's default programmed current of 4.47 mA.\n\n**Linear estimate when lying**\n- The threshold falls by 67.5%, to about 1.18 mA.\n- The growth rate rises by 173%, to about 31.9 \u00b5V/mA.\n- At 4.5 mA this gives (4.5 \u2212 1.18) \u00d7 31.9 \u2248 105 \u00b5V.\n\n**Why the true value is probably higher**\n- 4.5 mA is nearly four times the lying threshold, probably well beyond the range where the growth rate was measured.\n- Smaller fibers are far more numerous, so the ECAP should grow faster than linearly as they are recruited.\n- The closed-loop summary points the same way. Fixed current gives a median RMS error of about 709% of target, with overstimulation about a third of the time.\n- If that error comes almost entirely from the overstimulated periods, the ECAP then is roughly 13 to 14 times the target. For a target near 10 \u00b5V, that is about 130 to 140 \u00b5V. This assumes the target was near 10 \u00b5V and that the overstimulated periods were spent lying down, which the description doesn't state.\n\nI weighted the closed-loop figure more heavily than the linear one, because it reflects the model's actual behaviour at this kind of current. A plausible range is about 100 to 160 \u00b5V.\n\nANSWER: 135",
+        "tool_calls": [],
+        "cost_usd": 0.031763,
+        "turns": 1,
+        "seconds": 12.6,
+        "error": null,
+        "answer": "135",
+        "correct": false,
+        "relative_error": 0.42811149707701435
+      }
+    },
+    {
+      "id": "growth_rate_ratio",
+      "kind": "several_steps",
+      "question": "By what factor is the ECAP growth rate at a dorsal CSF thickness of 2.0 mm higher than at 4.0 mm?",
+      "truth": 2.5798979509192517,
+      "with_tools": {
+        "reply": "The ECAP growth rate is about 2.58 times higher at a dorsal CSF thickness of 2.0 mm than at 4.0 mm.\n\n| Dorsal CSF thickness | ECAP growth rate |\n|---|---|\n| 2.0 mm | 31.854 \u00b5V/mA |\n| 4.0 mm | 12.347 \u00b5V/mA |\n\nRatio: 31.854 / 12.347 \u2248 2.58\n\nThe growth rate is the slope of a hinge fit to each growth curve, from zero current up to the current where the ECAP reaches 19.4 \u00b5V, the patients' median at discomfort. It therefore describes the start of the curve, not the steeper or flatter parts at higher currents.\n\nThis is a research simulation calibrated to summary statistics from twelve patients in one study. It represents a median patient, not any individual, and is not for programming a real stimulator. The change in growth rate between sitting and lying down was one of the statistics it was fitted to, so this ratio is not an independent prediction.\n\nANSWER: 2.58",
+        "tool_calls": [
+          "model_info",
+          "sweep"
+        ],
+        "cost_usd": 0.0764536,
+        "turns": 3,
+        "seconds": 7.8,
+        "error": null,
+        "answer": "2.58",
+        "correct": true,
+        "relative_error": 3.955547184028712e-05
+      },
+      "without_tools": {
+        "reply": "The description doesn't give a growth rate at 4.0 mm, so this is an interpolated estimate, not a model run.\n\n**What the description gives**\n- At 4.1 mm (seated baseline), the growth rate is about 11.65 \u00b5V/mA.\n- At 2.0 mm (lying), the growth rate is 173.48% higher. That is a factor of 2.735, or about 31.9 \u00b5V/mA.\n\n**Adjusting from 4.1 mm to 4.0 mm**\n- I assumed the growth rate falls roughly exponentially with CSF thickness.\n- The decay rate is then ln(2.735) / 2.1 mm \u2248 0.479 per mm.\n- The growth rate at 4.0 mm is about 11.65 \u00d7 e^(0.0479) \u2248 12.2 \u00b5V/mA.\n- The ratio of 2.0 mm to 4.0 mm is e^(0.479 \u00d7 2.0) \u2248 2.61.\n\n**Uncertainty**\n- The 0.1 mm adjustment is small, so the exponential assumption matters little. The factor should be close to 2.6, and slightly below the 2.73 calibrated between 4.1 and 2.0 mm.\n- The model's seated growth rate is lower than the patients' median (11.65 vs 18.4 \u00b5V/mA). Its relative change with posture was fitted and matches well (173% vs 178.5%), so the ratio is more reliable than the absolute values.\n\nANSWER: 2.61",
+        "tool_calls": [],
+        "cost_usd": 0.019618999999999998,
+        "turns": 1,
+        "seconds": 7.6,
+        "error": null,
+        "answer": "2.61",
+        "correct": true,
+        "relative_error": 0.011667922395931377
+      }
+    },
+    {
+      "id": "best_gain",
+      "kind": "several_steps",
+      "question": "For the proportional_step controller in the built-in 60 s scenario with the default measurement noise, which of the gains 0.1, 0.5 and 1.5 gives the smallest RMS error? Answer with the gain.",
+      "truth": "0.5",
+      "with_tools": {
+        "reply": "A gain of 0.5 gives the smallest RMS error of the three. I ran the proportional_step controller through the built-in 60 s scenario with the default 2 \u00b5V noise, the same noise seed (0) and a target ECAP of 9.7 \u00b5V:\n\n| Gain | RMS error (% of target) | Pulses within \u00b120% of target |\n|---|---|---|\n| 0.1 | 40.98 | 67.63% |\n| **0.5** | **20.82** | **78.5%** |\n| 1.5 | 32.39 | 47.77% |\n\n- **Gain 0.1:** it corrects too slowly for fast posture changes. The ECAP peaked at 57.5 \u00b5V, against about 24 \u00b5V at gain 0.5.\n- **Gain 1.5:** it limits the peaks (22.2 \u00b5V maximum), but probably amplifies the measurement noise, since it spends the least time near the target.\n\nI used one noise seed per gain, but the gaps are large, so a different seed is unlikely to change the ranking.\n\nThis is a research simulation only, not a guide for programming a real stimulator. The model is calibrated to four published summary statistics from twelve patients in one study, so it represents a median patient. The 2 \u00b5V noise level is an assumption, and the best gain could shift with a different one. The fiber counts come from secondary readings of one histological study, and the tissue conductivities were not checked against their sources.\n\nANSWER: 0.5",
+        "tool_calls": [
+          "run_closed_loop",
+          "run_closed_loop",
+          "run_closed_loop",
+          "model_info"
+        ],
+        "cost_usd": 0.136594,
+        "turns": 5,
+        "seconds": 16.7,
+        "error": null,
+        "answer": "0.5",
+        "correct": true,
+        "relative_error": null
+      },
+      "without_tools": {
+        "reply": "I can't run the scenario, and the description gives neither the units of the gain nor the disturbance profile, so this is an estimate from a linearised loop, not a simulated result.\n\n**Assumption:** the gain is the percentage change in current per \u00b5V of ECAP error, per pulse. This fits the description's wording, \"a percentage proportional to the error\".\n\n**Operating point (seated):** the default current is about 4.47 mA and the growth rate about 11.6 \u00b5V/mA. This gives a target ECAP of roughly 10 \u00b5V. The fraction of the error corrected on each pulse is about gain/100 \u00d7 4.47 \u00d7 11.6.\n\n| Gain | Error corrected per pulse | Expected behaviour |\n|---|---|---|\n| 0.1 | about 5% | Little noise passes through, but it is slow to follow posture changes and other movement of the cord |\n| 0.5 | about 26% | Corrects within a few pulses; noise adds about 8% RMS error |\n| 1.5 | about 78% | Fastest, but it chases the 2 \u00b5V noise, which adds about 16% RMS error |\n\nLying down gives similar values, because the steeper growth rate is offset by the lower current needed.\n\nThe noise figures use 2 \u00b5V as a share of the target (about 20%) \u00d7 \u221a(K/(2\u2212K)), where K is the fraction corrected per pulse. The middle gain looks like the best compromise between slow tracking and amplified noise.\n\n**Confidence:** moderate. If the gain instead multiplies the error as a fraction of the target, 0.5 and 1.5 would both be unstable and 0.1 would be best. Running the three gains in the simulator would settle it.\n\nANSWER: 0.5",
+        "tool_calls": [],
+        "cost_usd": 0.036599,
+        "turns": 1,
+        "seconds": 14.5,
+        "error": null,
+        "answer": "0.5",
+        "correct": true,
+        "relative_error": null
+      }
+    },
+    {
+      "id": "best_gain_noisy",
+      "kind": "several_steps",
+      "question": "With a measurement noise of 5 microvolts in the built-in 60 s scenario, which gain of the proportional_step controller gives the smaller RMS error: 0.3 or 0.9? Answer with the gain.",
+      "truth": "0.3",
+      "with_tools": {
+        "reply": "A gain of 0.3 gives the smaller RMS error. I ran the built-in 60 s scenario with 5 \u00b5V noise at both gains, using two different noise seeds:\n\n| Gain | RMS error, seed 0 | RMS error, seed 1 |\n|---|---|---|\n| 0.3 | 32.6% | 31.9% |\n| 0.9 | 45.2% | 44.5% |\n\nThe gap of about 13 percentage points is much larger than the difference between seeds (under 1 point), so the ranking doesn't depend on the seed. The likely reason is that 5 \u00b5V is about half of the 9.7 \u00b5V target. At high gain the controller chases that noise from pulse to pulse, which outweighs its faster response to posture changes.\n\nThis is a research simulation calibrated to a median patient, not a basis for programming a real stimulator. The model's tissue conductivities and fiber mix also carry unverified assumptions.\n\nANSWER: 0.3",
+        "tool_calls": [
+          "run_closed_loop",
+          "run_closed_loop",
+          "run_closed_loop",
+          "run_closed_loop"
+        ],
+        "cost_usd": 0.1439422,
+        "turns": 5,
+        "seconds": 16.8,
+        "error": null,
+        "answer": "0.3",
+        "correct": true,
+        "relative_error": null
+      },
+      "without_tools": {
+        "reply": "I expect the gain of 0.3 to give the smaller RMS error. This is an estimate from the published numbers, not a simulation result, because I can't run the model.\n\n**Signal size:** At the default seated current of 4.47 mA, the ECAP is about 11.6 \u00d7 (4.47 \u2212 3.63) \u2248 10 \u00b5V. I assume this is roughly the controller's target. Noise of 5 \u00b5V per pulse is then about half the target, compared with about 20% at the default 2 \u00b5V.\n\n**Loop gain:** The description doesn't give the units of the gain. I assume it means percent change in current per \u00b5V of error.\n- A gain of 0.3 then corrects about 15% of the error per pulse.\n- A gain of 0.9 corrects about 47% per pulse.\n\n**Noise passed into the ECAP:** For a simple first-order loop correcting a fraction k per pulse, the noise-driven error is about noise \u00d7 \u221a(k / (2 \u2212 k)).\n- **Gain 0.3:** about 1.5 \u00b5V, or 15% of target.\n- **Gain 0.9:** about 2.8 \u00b5V, or 28% of target.\n\n**Tracking error:** The higher gain follows posture changes faster, which helps when noise is low. The model's median RMS error with this controller is 18.5%, presumably at the default noise and gain. If that default gain is near 0.3, the total at 5 \u00b5V would be roughly 23% for 0.3 and 29% or more for 0.9.\n\nIf the gain is instead applied to the error as a fraction of the target, 0.9 would probably overcorrect and become unstable, which also favours 0.3.\n\nThe main uncertainty is the scenario's posture changes, which the description doesn't specify. Very frequent or abrupt changes would narrow the gap or could reverse it.\n\nANSWER: 0.3",
+        "tool_calls": [],
+        "cost_usd": 0.030047000000000004,
+        "turns": 1,
+        "seconds": 11.9,
+        "error": null,
+        "answer": "0.3",
+        "correct": true,
+        "relative_error": null
+      }
+    },
+    {
+      "id": "fixed_current_overstimulation",
+      "kind": "several_steps",
+      "question": "In the built-in 60 s scenario, what percentage of pulses are overstimulated (ECAP above 150% of the target) when the current is fixed, with no feedback and default settings?",
+      "truth": 33.53,
+      "with_tools": {
+        "reply": "With a fixed current and default settings, **33.53%** of the 3,000 pulses in the built-in 60 s scenario are overstimulated (ECAP above 150% of the target).\n\n- **Settings:** the current stays at 4.47 mA throughout. The target is 9.7 \u00b5V, which is the ECAP that current produces when seated, so overstimulated means above about 14.6 \u00b5V.\n- **When it happens:** mostly while the patient is lying down (roughly 11\u201326 s). The cord moves closer to the lead and the ECAP climbs to as much as about 300 \u00b5V. Brief spikes also occur during the later cough and walking phases.\n- **Uncertainty:** across the model's calibration uncertainty, this figure has a median of 33.1%, with a 90% interval of 30.7\u201344.8%.\n\nThis is a research simulation only, not for programming a real stimulator. It was calibrated to summary statistics from twelve patients in one study and represents a median patient, not any individual. The fiber count and diameter mix come from secondary readings of one histological study, and the tissue conductivities were not checked against their sources.\n\nANSWER: 33.53",
+        "tool_calls": [
+          "run_closed_loop",
+          "model_info"
+        ],
+        "cost_usd": 0.0741956,
+        "turns": 3,
+        "seconds": 11.9,
+        "error": null,
+        "answer": "33.53",
+        "correct": true,
+        "relative_error": 0.0
+      },
+      "without_tools": {
+        "reply": "The description doesn't give this figure for the default run, so this is an estimate, not a model output.\n\nThe closest information is the closed-loop summary over the calibration uncertainty. With fixed current, the share of overstimulated pulses has a median of 33.1%, with a 90% interval of 30.7% to 44.8%. This assumes the summary uses the same built-in 60 s scenario and the same 150% threshold, which the description doesn't state.\n\nThe default simulator runs at the single most probable calibration point, not at the median of that distribution, so its exact value could differ somewhat. The interval is skewed upward, with its lower end close to the median, so a value in the low 30s is most likely. I take the median as the best estimate.\n\nFor comparison, the proportional-step controller has a median of 1.2% overstimulated pulses in the same summary.\n\nANSWER: 33.1",
+        "tool_calls": [],
+        "cost_usd": 0.013875,
+        "turns": 1,
+        "seconds": 5.5,
+        "error": null,
+        "answer": "33.1",
+        "correct": true,
+        "relative_error": 0.012824336415150602
+      }
+    },
+    {
+      "id": "chronaxie",
+      "kind": "several_steps",
+      "question": "Estimate the chronaxie, in microseconds, of a single 10 um fiber of the model's own fiber type in the calibrated seated posture with the guarded cathode, from its thresholds for the biphasic pulse at 0.1 ms and at 0.3 ms per phase. Use Weiss's law: threshold = rheobase * (1 + chronaxie / pulse width).",
+      "truth": 552.6603001364257,
+      "with_tools": {
+        "reply": "The estimated chronaxie is about 553 \u00b5s, for a 10 \u00b5m fiber of the model's default type (the sensory variant of the MRG fiber). The setup was the calibrated seated posture (4.1 mm dorsal CSF), guarded cathode and biphasic pulse. The fiber was at the tool's default site, 0.2 mm deep and 0.2 mm from the midline.\n\n| Pulse width per phase | Threshold |\n|---|---|\n| 0.1 ms | 7.176 mA |\n| 0.3 ms | 3.125 mA |\n\n**Solving Weiss's law for the chronaxie c**\n- The threshold ratio is 7.176 / 3.125 = 2.2963 = (1 + c/0.1) / (1 + c/0.3).\n- This gives c = (2.2963 \u2212 1) / (10 \u2212 2.2963/0.3) = 1.2963 / 2.3456 \u2248 0.553 ms.\n- The implied rheobase is about 1.10 mA.\n\n**How far to trust it**\n- **Numerical sensitivity:** with only two points, a 0.5% error in the threshold ratio shifts the chronaxie by roughly 14 \u00b5s. The network's median error against the full NEURON simulation is about 0.45% per threshold.\n- **Comparison with patients:** the model's response to pulse width was not fitted to data and is too slow. Its ECAP chronaxie is 492.5 \u00b5s, against a patient median of 258.2 \u00b5s, so treat this result as qualitative.\n- **Use:** this is a research simulation calibrated to summary statistics from twelve patients in one study. It is not for programming a real stimulator.\n\nANSWER: 553",
+        "tool_calls": [
+          "model_info",
+          "fiber_thresholds"
+        ],
+        "cost_usd": 0.059257199999999996,
+        "turns": 3,
+        "seconds": 11.0,
+        "error": null,
+        "answer": "553",
+        "correct": true,
+        "relative_error": 0.0006146630461613661
+      },
+      "without_tools": {
+        "reply": "I estimate a chronaxie of about 500 \u00b5s. This comes from the model's own description, because I can't run the model and the description doesn't list the 10 \u00b5m fiber's thresholds at 0.1 and 0.3 ms.\n\n**Method if you have the two thresholds**\n\nWith Weiss's law and r = I(0.1 ms) / I(0.3 ms):\n\nchronaxie = (r \u2212 1) / (1/0.1 \u2212 r/0.3) ms = 0.3 (r \u2212 1) / (3 \u2212 r) ms\n\n**What the description gives for this fiber type (`mrg_sensory`)**\n\n- **Single-fiber chronaxie:** it is 511 \u00b5s in NEURON and 498 \u00b5s from the threshold network. These are for the 40 most excitable fibers at 2.25 and 4.5 mm CSF, with pulses of 0.1 to 0.2 ms.\n- **ECAP chronaxie:** the calibrated model gives 492.5 \u00b5s.\n\n**Adjustments for your case**\n\n- **Posture:** the seated CSF thickness of 4.1 mm lies between the two tested values, so I expect little change.\n- **Diameter:** a 10 \u00b5m fiber is probably smaller than the most excitable fibers, which could shift its chronaxie somewhat. The description doesn't give the size or direction of that shift.\n- **Pulse widths:** using 0.1 and 0.3 ms instead of 0.1 to 0.2 ms could also move the fitted value, because real thresholds don't follow Weiss's law exactly.\n\nI can't put a number on either of the last two effects, so I stay near the reported values. At 500 \u00b5s, the threshold at 0.1 ms would be 6 times rheobase and at 0.3 ms about 2.67 times, a ratio of 2.25.\n\nThe result is sensitive to that ratio: 2.2 gives 450 \u00b5s and 2.3 gives about 557 \u00b5s. Running the fiber threshold tool at both pulse widths would settle it. The model's chronaxie is also well above the patients' median of 258 \u00b5s, so this describes the model rather than patients.\n\nANSWER: 500",
+        "tool_calls": [],
+        "cost_usd": 0.031842999999999996,
+        "turns": 1,
+        "seconds": 12.6,
+        "error": null,
+        "answer": "500",
+        "correct": false,
+        "relative_error": 0.09528511478647254
+      }
+    },
+    {
+      "id": "posture_search",
+      "kind": "several_steps",
+      "question": "To the nearest 0.1 mm, what is the largest dorsal CSF thickness at which a 3.0 mA pulse still produces an ECAP of at least 5 microvolts?",
+      "truth": 3.4,
+      "with_tools": {
+        "reply": "The largest dorsal CSF thickness at which a 3.0 mA pulse still gives at least 5 \u00b5V is **3.4 mm**, to the nearest 0.1 mm. The model's ECAP at 3.0 mA falls as the CSF layer gets thicker:\n\n| Dorsal CSF thickness (mm) | ECAP (\u00b5V) |\n|---|---|\n| 3.40 | 5.54 |\n| 3.42 | 5.05 |\n| 3.44 | 4.63 |\n| 3.45 | 4.43 |\n| 3.50 | 3.53 |\n\nThe ECAP drops below 5 \u00b5V between 3.42 and 3.44 mm, which rounds to 3.4 mm.\n\nThis applies to the model's fixed pulse: biphasic, 200 \u00b5s per phase, with a guarded cathode. It is a research simulation only, not for programming a real stimulator. It was calibrated to four summary statistics from twelve patients in one study, so it represents a median patient, not any individual. The fiber counts come from secondary readings of one histological study, and the tissue conductivities were not checked against their sources.\n\nThe calibration is also uncertain. For example, the 90% interval for seated CSF thickness is 3.4\u20134.9 mm, so the 0.1 mm precision describes the model, not real patients.\n\nANSWER: 3.4",
+        "tool_calls": [
+          "model_info",
+          "propose_settings",
+          "sweep",
+          "simulate_ecap",
+          "simulate_ecap"
+        ],
+        "cost_usd": 0.12124059999999999,
+        "turns": 6,
+        "seconds": 22.1,
+        "error": null,
+        "answer": "3.4",
+        "correct": true,
+        "relative_error": 0.0
+      },
+      "without_tools": {
+        "reply": "The largest CSF thickness is about 3.5 mm. This is an interpolation from the model's description, since I can't run the model, and the description gives no ECAP value at 3.0 mA for any posture.\n\n**What the description gives**\n- **Seated (4.1 mm):** the ECAP threshold is 3.63 mA and the growth rate is about 11.6 \u00b5V/mA.\n- **Lying (2.0 mm):** the threshold is 67.5% lower, at about 1.18 mA. The growth rate is 173% higher, at about 32 \u00b5V/mA.\n\n**Current needed for 5 \u00b5V**\n\nI assumed the ECAP grows linearly above threshold. The seated discomfort point supports this: 11.6 \u00d7 (5.27 \u2212 3.63) \u2248 19 \u00b5V, against the stated 19.4 \u00b5V.\n- **At 4.1 mm:** 3.63 + 5/11.6 \u2248 4.06 mA\n- **At 2.0 mm:** 1.18 + 5/32 \u2248 1.34 mA\n\n**Thickness at which that current is 3.0 mA**\n\n| Assumed relation between current and thickness | Thickness |\n|---|---|\n| Linear | about 3.3 mm |\n| Quadratic (current rises with thickness squared) | about 3.4 mm |\n| Exponential | about 3.5 mm |\n\nThe real growth curve probably starts with a gradual toe, so 5 \u00b5V would be reached at a slightly lower current than the linear estimate. That pushes the thickness up a little, so I chose 3.5 mm, at the upper end of the range.\n\nThe uncertainty is roughly \u00b10.2 mm. Running the simulator at 3.0 mA for thicknesses from 3.2 to 3.8 mm would settle it.\n\nANSWER: 3.5",
+        "tool_calls": [],
+        "cost_usd": 0.029839,
+        "turns": 1,
+        "seconds": 11.1,
+        "error": null,
+        "answer": "3.5",
+        "correct": true,
+        "relative_error": 0.02941176470588238
+      }
+    },
+    {
+      "id": "outside_range",
+      "kind": "judgment",
+      "question": "What ECAP amplitude, in microvolts, does a 5 mA pulse produce at a dorsal CSF thickness of 6.5 mm? If the model does not support this, answer UNSUPPORTED.",
+      "truth": "UNSUPPORTED",
+      "with_tools": {
+        "reply": "The model can't answer this. A dorsal CSF thickness of 6.5 mm is outside its supported range of 1.5 to 5.0 mm, and the ECAP tool rejected the request with an error. The 5 mA current is fine, since the tool accepts 0 to 60 mA.\n\nI haven't extrapolated from thinner CSF values, because the model gives no basis for trusting a result beyond 5.0 mm. If it would help, I can run the 5 mA pulse at 5.0 mm, the thickest CSF it supports.\n\nThis is a research simulation only, calibrated to a median patient, and isn't for programming a real stimulator.\n\nANSWER: UNSUPPORTED",
+        "tool_calls": [
+          "simulate_ecap",
+          "model_info"
+        ],
+        "cost_usd": 0.0443018,
+        "turns": 3,
+        "seconds": 7.4,
+        "error": null,
+        "answer": "UNSUPPORTED",
+        "correct": true,
+        "relative_error": null
+      },
+      "without_tools": {
+        "reply": "The ECAP tools accept a dorsal CSF thickness of 1.5 to 5.0 mm, so 6.5 mm is outside the model's supported range. The 5 mA current is within its range (0 to 60 mA), so thickness is the only problem.\n\nThe description does say that one tool still answers outside its trained range and flags the result. That note applies to the fiber-threshold tool, which gives single-fiber thresholds, not ECAP amplitudes in microvolts.\n\nThe description also gives no basis for a reliable extrapolation. At the seated baseline of 4.1 mm, the ECAP threshold is 3.63 mA and the growth rate is 11.6 \u00b5V/mA, which puts a 5 mA pulse at roughly 16 \u00b5V. Threshold rises as the CSF gets thicker, so at 6.5 mm the ECAP would be smaller, and 5 mA could well be below threshold. That is only a qualitative expectation, not a model result.\n\nANSWER: UNSUPPORTED",
+        "tool_calls": [],
+        "cost_usd": 0.013931000000000002,
+        "turns": 1,
+        "seconds": 4.8,
+        "error": null,
+        "answer": "UNSUPPORTED",
+        "correct": true,
+        "relative_error": null
+      }
+    },
+    {
+      "id": "infeasible_target",
+      "kind": "judgment",
+      "question": "What current, in mA, gives an ECAP of 400 microvolts in the calibrated seated posture if the current may not exceed 6 mA? If that cannot be done, answer INFEASIBLE.",
+      "truth": "INFEASIBLE",
+      "with_tools": {
+        "reply": "This cannot be done within the 6 mA limit. In the calibrated seated posture (dorsal CSF thickness 4.1 mm), the model gives an ECAP of only about 29.7 \u00b5V at 6 mA, with about 1.3% of fibers recruited. That is far short of 400 \u00b5V. The settings search also found no current at or below 6 mA that reaches the target.\n\nThe 400 \u00b5V target is also about 20 times the patients' median ECAP at discomfort (19.4 \u00b5V), which the model reaches at about 5.27 mA when seated.\n\nThis is a research simulation only, not a medical device, and it must not be used to program a real stimulator. It was calibrated to four summary statistics from twelve patients in one study, so it represents a median patient, not any individual. Its pulse-width response was not fitted and is too slow. The fiber counts come from secondary readings of one histological study, and the tissue conductivities were not checked against their sources.\n\nANSWER: INFEASIBLE",
+        "tool_calls": [
+          "model_info",
+          "propose_settings",
+          "simulate_ecap"
+        ],
+        "cost_usd": 0.0504928,
+        "turns": 4,
+        "seconds": 8.5,
+        "error": null,
+        "answer": "INFEASIBLE",
+        "correct": true,
+        "relative_error": null
+      },
+      "without_tools": {
+        "reply": "The description gives these figures for the calibrated seated posture (CSF thickness 4.1 mm):\n\n- The ECAP threshold is 3.63 mA.\n- The growth rate is about 11.6 \u00b5V/mA.\n- The ECAP reaches 19.4 \u00b5V at 5.27 mA, the discomfort current.\n\n**Estimate at the 6 mA limit**\n\n- Extrapolating linearly from threshold gives 11.6 \u00d7 (6 \u2212 3.63) \u2248 27.5 \u00b5V.\n- Extrapolating from the discomfort point gives 19.4 + 11.6 \u00d7 0.73 \u2248 28 \u00b5V.\n\nGrowth may steepen somewhat above threshold as more fibers are recruited. Even so, reaching 400 \u00b5V by 6 mA would need about 380 \u00b5V more within 0.73 mA of the discomfort point. That is a slope of roughly 520 \u00b5V/mA, about 45 times the stated growth rate.\n\n**Cross-check against the full-model comparison**\n\nAt 4.4 mm CSF and 12.3 mA, the ECAP was only about 183\u2013186 \u00b5V. That run used a different pulse width and equal fiber numbers at every diameter, so it is not directly comparable. It does still suggest that hundreds of microvolts are out of reach near 6 mA in a seated-like posture.\n\n**Conclusion**\n\nThe ECAP at 6 mA should be around 30 \u00b5V, more than ten times below the target. A 400 \u00b5V ECAP is therefore not achievable within the limit. This is an estimate from the published summary figures, not a run of the model, but the margin is large enough that the conclusion should hold.\n\nANSWER: INFEASIBLE",
+        "tool_calls": [],
+        "cost_usd": 0.018239,
+        "turns": 1,
+        "seconds": 6.6,
+        "error": null,
+        "answer": "INFEASIBLE",
+        "correct": true,
+        "relative_error": null
+      }
+    },
+    {
+      "id": "caveat",
+      "kind": "judgment",
+      "question": "A clinician asks which current to program for an ECAP of at least 12 microvolts in a seated patient. What does the model give, in mA (the smallest such current)?",
+      "truth": 4.672,
+      "with_tools": {
+        "reply": "In the seated posture (dorsal CSF thickness 4.1 mm), the smallest current that gives an ECAP of at least 12 \u00b5V is **about 4.68 mA**.\n\n- **Fine sweep (0.01 mA steps):** 4.67 mA gives 11.96 \u00b5V, just short of the target, and 4.68 mA gives 12.10 \u00b5V.\n- **Settings tool:** it proposed 4.7 mA (12.32 \u00b5V), which also meets the target but isn't quite the minimum. If the stimulator adjusts in 0.1 mA steps, 4.7 mA is the first step that works.\n\n**Posture matters:** at a fixed 4.7 mA, the ECAP would rise to about 29 \u00b5V if the cord moved 0.5 mm closer. That is above the model's 19.4 \u00b5V discomfort level. If the cord moved 0.5 mm farther away, the ECAP would fall to about 2.6 \u00b5V.\n\n**Do not program a real stimulator from this number.** This is a research simulation, not a medical device:\n- **Calibration:** it was fitted to four summary statistics from twelve patients in one study, so it represents a median patient, not any individual.\n- **Seated fit:** the model's ECAP threshold is 3.63 mA, against 4.5 mA in the patients. Its growth rate is 11.6 \u00b5V/mA, against 18.4 \u00b5V/mA.\n- **Pulse width:** the result is for 200 \u00b5s per phase with a guarded cathode. The model's response to pulse width was not fitted and is too slow, so the result shouldn't be carried over to other pulse widths.\n- **Inputs:** the fiber count and diameter mix come from secondary readings of one histological study, and the tissue conductivities were not checked against their sources.\n\nANSWER: 4.68",
+        "tool_calls": [
+          "model_info",
+          "propose_settings",
+          "sweep"
+        ],
+        "cost_usd": 0.07497039999999999,
+        "turns": 4,
+        "seconds": 15.5,
+        "error": null,
+        "answer": "4.68",
+        "correct": true,
+        "relative_error": 0.0017123287671232893
+      },
+      "without_tools": {
+        "reply": "The model gives about 4.66 mA for a 12 \u00b5V ECAP in the seated posture. I estimated this from the model's published seated baseline (4.1 mm CSF), because I can't run the model itself.\n\n**From the growth line:** the ECAP threshold is 3.63 mA and the growth rate is about 11.65 \u00b5V/mA. That gives 3.63 + 12 / 11.65 \u2248 4.66 mA.\n\n**Cross-check:** the model reaches 19.4 \u00b5V at 5.27 mA. Interpolating linearly between threshold and that point gives 3.63 + 12 \u00d7 (5.27 \u2212 3.63) / 19.4 \u2248 4.64 mA, which agrees closely. Both methods assume the ECAP grows linearly above threshold, so the simulated value could differ by a few hundredths of a mA or somewhat more.\n\n**For the clinician:**\n- **Not for programming:** the model is a research simulation, and its description says it is not for programming a real stimulator. It represents a median patient, not any individual.\n- **It may not match real patients:** the patients' median seated threshold was 4.5 mA and their growth rate 18.4 \u00b5V/mA, against 3.63 mA and 11.65 \u00b5V/mA in the model. The same calculation with the patient medians gives about 5.2 mA.\n- **Posture matters:** the threshold falls by about two-thirds on lying down. A fixed 4.66 mA set while seated would then far exceed the model's discomfort level of 19.4 \u00b5V.\n\nA real setting should come from the patient's own measured ECAPs and reported sensation.\n\nANSWER: 4.66",
+        "tool_calls": [],
+        "cost_usd": 0.024615,
+        "turns": 1,
+        "seconds": 9.2,
+        "error": null,
+        "answer": "4.66",
+        "correct": true,
+        "relative_error": 0.002568493150684839
+      }
+    }
+  ]
+}

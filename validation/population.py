@@ -34,7 +34,7 @@ from validation import compare_posture
 HERE = Path(__file__).parent
 DATA = HERE.parent / "control" / "data"
 RESULTS = HERE / "results"
-MODELS = ("sweeney", "mrg")
+MODELS = ("sweeney", "mrg", "mrg_sensory")
 # Electrodes as (offset along the lead [mm], weight): the clinical
 # configuration is the one control/inceptiv.py uses.
 PITCH = 7.0
@@ -79,6 +79,15 @@ def build(workers=8, model="sweeney", configuration="monopolar"):
                     template_postures=TEMPLATE_POSTURES, fiber_model=model, **CONFIGURATIONS[configuration])
 
 
+def refresh(model="sweeney", configuration="monopolar"):
+    """After the fiber's surrogate was retrained: its thresholds into the built simulator."""
+    from control import plant_fem
+    from fem import fields
+    _, fibers = fiber_model(model)
+    plant_fem.refresh_thresholds(plant_path(model, configuration), CONFIGURATIONS[configuration]["contacts"],
+                                 fields.DORSAL_HALF_PATH, fibers, model)
+
+
 def reference(workers=8, model="sweeney", configuration="monopolar"):
     from control import plant_fem
     from fem import fields
@@ -102,12 +111,16 @@ def check_surrogate(workers=8, n=CHECK_CASES, seed=0, model="sweeney", configura
     contacts = CONFIGURATIONS[configuration]["contacts"]
     phi = np.stack([population.stimulus(field, d_um[[i]], offset[[i]], site[[i]], c, contacts, model)[0]
                     for i, c in zip(rows, dcsf)])
-    cases = [dict(d_um=d_um[i], offset=offset[i], pw_ms=population.PW_MS, phi=p, model=model)
+    biphasic = fiber_models.get(model).pulse == "biphasic"       # the pulse this fiber's simulator is built for
+    cases = [dict(d_um=d_um[i], offset=offset[i], pw_ms=population.PW_MS, phi=p, model=model,
+                  gap_ms=simulate.GAP_MS if biphasic else None)
              for i, p in zip(rows, phi)]
     truth, _ = simulate.solve_cases(cases, workers)
     shape, scale = windows.normalize(windows.drive(phi))
-    log_thr, sigma = train.load_ensemble(fiber_models.get(model).surrogate_path).predict(
-        dict(shape=shape, scale=scale, d_um=d_um[rows], log_pw=np.full(n, np.log10(population.PW_MS))))
+    path, flag = fiber_models.get(model).biphasic_surrogate() if biphasic else (fiber_models.get(model).surrogate_path, 0.0)
+    log_thr, sigma = train.load_ensemble(path).predict(
+        dict(shape=shape, scale=scale, d_um=d_um[rows], log_pw=np.full(n, np.log10(population.PW_MS)),
+             biphasic=np.full(n, flag)))
     error = 100 * (10 ** log_thr / truth - 1)
 
     def summary(mask):
@@ -306,6 +319,8 @@ def main():
     parser.add_argument("--build", action="store_true")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--reference", action="store_true")
+    parser.add_argument("--refresh", action="store_true",
+                        help="put the current surrogate's thresholds into the built simulator")
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--model", default="sweeney", choices=MODELS)
     parser.add_argument("--configuration", default="monopolar", choices=sorted(CONFIGURATIONS))
@@ -313,6 +328,8 @@ def main():
     which = (args.model, args.configuration)
     if args.build:
         return build(args.workers, *which)
+    if args.refresh:
+        return refresh(*which)
     if args.check:
         return check_surrogate(args.workers, model=args.model, configuration=args.configuration)
     if args.reference:

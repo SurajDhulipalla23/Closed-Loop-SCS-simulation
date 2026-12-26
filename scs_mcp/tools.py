@@ -2,9 +2,10 @@
 
 Nothing here depends on the MCP SDK, so the functions can be tested and used
 directly. ECAP functions use the fast simulator calibrated to patient
-recordings (control/calibrated.py; numpy and scipy only): MRG fibers in the
-finite-element fields, the patients' electrodes and pulse. fiber_thresholds
-uses the neural surrogate for the MRG fiber (PyTorch, imported on first use).
+recordings (control/calibrated.py; numpy and scipy only): sensory MRG fibers
+in the finite-element fields, the patients' electrodes and pulse.
+fiber_thresholds uses the neural surrogates for the MRG fiber and its sensory
+variant (PyTorch, imported on first use).
 
 Posture is the dorsal CSF thickness: how much fluid lies between the dura
 under the lead and the cord. Less fluid means a closer cord.
@@ -50,14 +51,20 @@ def plant():
     return calibrated.load()
 
 
-@lru_cache(maxsize=1)
-def ensemble():
+FIBER_MODELS = {"mrg": "MRG", "mrg_sensory": "MRG, sensory variant (Gaines et al. 2018)"}
+PULSES = ("biphasic", "single_phase")
+
+
+@lru_cache(maxsize=2)
+def ensemble(fiber_model):
+    """(the fiber's threshold network, the value of its pulse-shape input for a biphasic pulse)."""
     try:
         import fiber_models
         from surrogate import train
     except ImportError as error:      # PyTorch not installed
         raise ModelInputError(f"fiber_thresholds needs PyTorch and scikit-learn: {error}") from error
-    return train.load_ensemble(fiber_models.get(calibrated.MODEL).surrogate_path)
+    path, flag = fiber_models.get(fiber_model).biphasic_surrogate()
+    return train.load_ensemble(path), flag
 
 
 def baseline_csf():
@@ -109,7 +116,7 @@ def _current(value, name="current_ma"):
 def _point(current_ma, csf_mm):
     ecap, fraction = plant().ecap(current_ma, csf_mm)
     return dict(current_ma=round(float(current_ma), 4), ecap_uv=round(ecap, 2),
-                recruited_pct=round(100 * fraction, 2))
+                recruited_pct=round(100 * fraction, 3))        # well under 1% below the discomfort level
 
 
 # --- tools ----------------------------------------------------------------------
@@ -119,10 +126,19 @@ def model_info():
     p = plant()
     low, high = p.posture_range
     metrics = json.loads((ROOT / "control" / "results" / "calibrated" / "metrics.json").read_text())
-    fitted = json.loads((ROOT / "validation" / "results" / "calibration_mrg.json").read_text())["with_anatomy"]
-    surrogate = json.loads((ROOT / "mrg" / "results" / "surrogate.json").read_text())["sets"]
-    check = json.loads((ROOT / "control" / "data" / "full_model_reference_population_mrg_clinical.json").read_text())
-    error = lambda name: round(surrogate[name]["with_diameter"]["median_pct"], 2)
+    from mrg import surrogate as mrg_surrogate
+    from validation import population, pulse_shape
+    model = calibrated.MODEL
+    results = ROOT / "validation" / "results"
+    fitted = json.loads((results / f"calibration_{model}.json").read_text())["with_anatomy"]
+    others = {name: json.loads((results / f"calibration_{name}.json").read_text())["with_anatomy"]["predictions"]
+              for name in ("mrg", "sweeney") if name != model}
+    errors = {name: json.loads(path.read_text())["sets"] for name, path in mrg_surrogate.POPULATION_RESULTS_PATHS.items()}
+    error = lambda name, fiber: round(errors[fiber][name]["with_population_cases"]["median_pct"], 2)
+    pulse_width = json.loads(pulse_shape.check_path(model).read_text())
+    check = json.loads(population.reference_path(model, "clinical").read_text())
+    from control.plant import EcapPlant
+    equal_numbers = EcapPlant(calibrated.BASE_PATH)             # the simulator before the calibration is applied
     seated, lying = growth_features(p.baseline), growth_features(p.lying)
     interval = lambda row: [round(v, 2) for v in row["interval90"]]
     change = lambda key: 100 * (lying[key] / seated[key] - 1)
@@ -134,8 +150,8 @@ def model_info():
     off = lambda name: (np.log(as_ratio(name, simulated[name])) - target[name][0]) / target[name][1]
     return dict(
         summary="Computational model of ECAP-controlled spinal cord stimulation, calibrated to published "
-                "patient recordings: myelinated dorsal column fibers (MRG double-cable model, simulated in "
-                "NEURON) across the dorsal half of the cord, in a finite-element model of the spinal canal "
+                "patient recordings: myelinated dorsal column fibers (the sensory variant of the MRG "
+                "double-cable model, Gaines et al. 2018, simulated in NEURON) across the dorsal half of the cord, in a finite-element model of the spinal canal "
                 "(cord, cerebrospinal fluid, dura, epidural tissue, bone) with an epidural lead. Stimulation "
                 "and ECAP recording both go through the layered tissue.",
         caveat=CAVEAT,
@@ -173,12 +189,16 @@ def model_info():
             measurement_noise_uv=f"{loop.CALIBRATED_NOISE_UV} per pulse by default: an assumption",
         ),
         fiber_threshold_tool=dict(
-            fiber_model="MRG", pulse="one cathodic phase; biphasic_threshold_ma adds the measured effect of "
-                                     "the second phase where it was measured (0.09 to 0.3 ms)",
-            trained_range=dict(configuration=["monopolar", "bipolar", "bipolar_wide"], diameter_um=[5.7, 16],
-                               csf_thickness_mm=[low, high], pulse_width_ms=[0.05, 0.5]),
-            median_error_vs_neuron_pct=dict(held_out=error("test"), guarded_cathode=error("unseen_configuration"),
-                                            unseen_fiber_sites=error("unseen_sites")),
+            fiber_models={name: label + (" (the ECAP tools' fiber; default)" if name == model else "")
+                          for name, label in FIBER_MODELS.items()},
+            pulse="biphasic by default, as the ECAP tools use; single_phase with fiber_model='mrg'",
+            trained_range=dict(configuration=list(CONFIGURATIONS), diameter_um=[5.7, 16],
+                               csf_thickness_mm=[low, high], pulse_width_ms=[0.05, 0.5],
+                               guarded_cathode="biphasic pulse, 0.08 to 0.32 ms, fibers of 6 to 15.9 um"),
+            median_error_vs_neuron_pct={
+                name: dict(held_out=error("test", name), unseen_fiber_sites=error("unseen_sites", name),
+                           guarded_cathode_fibers_never_trained_on=error("population", name))
+                for name in FIBER_MODELS},
             note="Outside the trained range the tool still answers and flags the result.",
         ),
         accuracy=dict(
@@ -189,8 +209,19 @@ def model_info():
             predicted_not_fitted={name: dict(patients_median=fitted["predictions"][name]["patients_median"],
                                              patients_range=fitted["predictions"][name]["patients_range"],
                                              model=round(fitted["predictions"][name]["median"], 1),
-                                             standard_errors_off=round(fitted["predictions"][name]["z"], 1))
+                                             standard_errors_off=round(fitted["predictions"][name]["z"], 1),
+                                             other_fiber_models={other: round(row[name]["median"], 1)
+                                                                 for other, row in others.items()})
                                   for name in ("chronaxie_us", "rheobase_ma")},
+            pulse_width_response="Not fitted. The model's ECAP chronaxie is above the patients' median: it "
+                                 "responds to pulse width more slowly than they do. This fiber model is the "
+                                 "closest of the three calibrated; treat any pulse-width result as qualitative.",
+            threshold_network_vs_neuron_on_pulse_width=dict(
+                fibers=f"the {pulse_width['fibers_per_posture']} most excitable fibers never trained on, at "
+                       f"each of {pulse_width['postures_mm']} mm, {pulse_width['pulse_widths_ms']} ms",
+                chronaxie_us=dict(neuron=round(pulse_width["neuron"]["chronaxie_us"]["median"]),
+                                  network=round(pulse_width["calibration_network"]["chronaxie_us"]["median"])),
+                median_abs_error_pct=round(pulse_width["calibration_network"]["median_abs_error_pct"], 2)),
             calibrated_parameters=dict(
                 csf_seated_mm=interval(fitted["parameters"]["csf_seated_mm"]),
                 csf_lying_mm=interval(fitted["parameters"]["csf_lying_mm"]),
@@ -202,10 +233,14 @@ def model_info():
                 for name in ("fixed_current", "proportional_step")},
             simulator_vs_full_neuron_model=[
                 dict(csf_thickness_mm=row["distance_mm"], current_ma=row["current_ma"],
-                     full_model_ecap_uv=round(row["ecap_uv"], 1)) for row in check],
-            simulator_vs_full_neuron_model_note="for the cathodic phase and equal fiber numbers, where the "
-                                                "simulator is within 1.3% (mrg/README.md); the biphasic pulse "
-                                                "and the fiber numbers are applied on top",
+                     full_model_ecap_uv=round(row["ecap_uv"], 1),
+                     simulator_ecap_uv=round(equal_numbers.ecap(row["current_ma"], row["distance_mm"])[0], 1),
+                     full_model_fibers_firing=row["fired"],
+                     simulator_fibers_firing=int((equal_numbers.thresholds(row["distance_mm"]) <= row["current_ma"]).sum()))
+                for row in check],
+            simulator_vs_full_neuron_model_note="every fiber in NEURON with the biphasic pulse at 0.1 ms, "
+                                                "equal fiber numbers at every diameter; the calibration then "
+                                                "sets the pulse width, fiber numbers and posture",
         ),
     )
 
@@ -215,7 +250,7 @@ def simulate_ecap(current_ma, csf_thickness_mm=None, include_waveform=False):
     csf = _csf(baseline_csf() if csf_thickness_mm is None else csf_thickness_mm)
     current_ma = _current(current_ma)
     result = dict(_point(current_ma, csf), csf_thickness_mm=csf)
-    result["fibers_recruited"] = int(round(result["recruited_pct"] / 100 * plant().fibers))
+    result["fibers_recruited"] = int(round(plant().ecap(current_ma, csf)[1] * plant().fibers))
     if include_waveform:
         p = plant()
         wave, _ = p.waveform(current_ma, csf)
@@ -413,13 +448,22 @@ def run_closed_loop(controller="proportional_step", target_ecap_uv=None, gain=No
 
 
 def fiber_thresholds(diameters_um=(9.0,), csf_thicknesses_mm=None, pulse_widths_ms=(0.1,),
-                     configuration="guarded_cathode", depth_mm=0.2, lateral_mm=0.2, anodic=False):
-    """Activation threshold of single MRG fibers from the neural surrogate,
-    for every combination of diameter, dorsal CSF thickness and pulse width."""
+                     configuration="guarded_cathode", depth_mm=0.2, lateral_mm=0.2, anodic=False,
+                     fiber_model=None, pulse="biphasic"):
+    """Activation threshold of single fibers from the neural surrogate, for
+    every combination of diameter, dorsal CSF thickness and pulse width."""
     import fiber_models
     from fem import fields as fem_fields, population, surrogate as fem_surrogate
     from mrg import surrogate as mrg_surrogate
     from surrogate import fields as windows
+    fiber_model = calibrated.MODEL if fiber_model is None else fiber_model
+    if fiber_model not in FIBER_MODELS:
+        raise ModelInputError(f"fiber_model must be one of {tuple(FIBER_MODELS)}")
+    if pulse not in PULSES:
+        raise ModelInputError(f"pulse must be one of {PULSES}")
+    if pulse == "single_phase" and fiber_models.get(fiber_model).pulse == "biphasic":
+        raise ModelInputError(f"the {fiber_model} network was trained on biphasic pulses only; "
+                              "single_phase is available with fiber_model='mrg'")
     if configuration not in CONFIGURATIONS:
         raise ModelInputError(f"configuration must be one of {tuple(CONFIGURATIONS)}")
     if csf_thicknesses_mm is None:
@@ -429,7 +473,7 @@ def fiber_thresholds(diameters_um=(9.0,), csf_thicknesses_mm=None, pulse_widths_
         raise ModelInputError("give at least one diameter, CSF thickness and pulse width")
     if len(cases) > MAX_THRESHOLD_CASES:
         raise ModelInputError(f"{len(cases)} combinations requested; the limit is {MAX_THRESHOLD_CASES}")
-    model = fiber_models.get(calibrated.MODEL)
+    model = fiber_models.get(fiber_model)
     for d, csf, pw in cases:
         _csf(csf)
         if not (model.d_range[0] <= d <= model.d_range[1] and 0.01 <= pw <= 2):
@@ -445,41 +489,40 @@ def fiber_thresholds(diameters_um=(9.0,), csf_thicknesses_mm=None, pulse_widths_
     contacts = fem_surrogate.CONFIGURATIONS[CONFIGURATIONS[configuration]]
     sign = -1.0 if (anodic and configuration == "monopolar") else 1.0     # stimulus() is cathodic
     offsets = [model.node_offset(d) for d, _, _ in cases]
-    phi = sign * np.concatenate([population.stimulus(field, [d], [o], [site], csf, contacts, calibrated.MODEL)
+    phi = sign * np.concatenate([population.stimulus(field, [d], [o], [site], csf, contacts, fiber_model)
                                  for (d, csf, _), o in zip(cases, offsets)])
     shape, scale = windows.normalize(windows.drive(phi))
-    log_threshold, log_std = ensemble().predict(
+    network, flag = ensemble(fiber_model)
+    log_threshold, log_std = network.predict(
         dict(shape=shape, scale=scale, d_um=np.array([d for d, _, _ in cases]),
-             log_pw=np.log10([pw for _, _, pw in cases])))
+             log_pw=np.log10([pw for _, _, pw in cases]),
+             biphasic=np.full(len(cases), flag if pulse == "biphasic" else 0.0)))
 
-    second_phase = calibrate.biphasic_factor(calibrated.MODEL, np.array([d for d, _, _ in cases]))   # (pw grid, cases)
-    grid = calibrate.PW_GRID
-    trained = mrg_surrogate.SPLITS["id"]
+    trained = mrg_surrogate.SPLITS["id"]["families"] + (mrg_surrogate.POPULATION_FAMILY,)
+    pw_range = mrg_surrogate.POPULATION_PW_MS if configuration == "guarded_cathode" else windows.PW_MS
     rows = []
-    for k, ((d, csf, pw), log_thr, std) in enumerate(zip(cases, log_threshold, log_std)):
+    for (d, csf, pw), log_thr, std in zip(cases, log_threshold, log_std):
         outside = [name for name, ok in (
-            ("configuration", CONFIGURATIONS[configuration] in trained["families"]),
-            ("pulse width", windows.PW_MS[0] <= pw <= windows.PW_MS[1])) if not ok]
-        row = dict(diameter_um=d, csf_thickness_mm=csf, pulse_width_ms=pw,
-                   threshold_ma=float(f"{10 ** log_thr:.4g}"),
-                   ensemble_spread_pct=round(float(100 * (10 ** std - 1)), 2),
-                   outside_trained_range=outside)
-        if sign > 0 and grid[0] - 1e-9 <= pw <= grid[-1] + 1e-9:
-            factor = float(np.interp(np.log(pw), np.log(grid), second_phase[:, k]))
-            row["biphasic_threshold_ma"] = float(f"{factor * 10 ** log_thr:.4g}")
-        rows.append(row)
-    error = json.loads((ROOT / "mrg" / "results" / "surrogate.json").read_text())["sets"]
-    return dict(configuration=configuration, fiber_model="MRG",
+            ("configuration", CONFIGURATIONS[configuration] in trained),
+            ("pulse shape", pulse == "biphasic" or configuration != "guarded_cathode"),
+            ("pulse width", pw_range[0] <= pw <= pw_range[1])) if not ok]
+        rows.append(dict(diameter_um=d, csf_thickness_mm=csf, pulse_width_ms=pw,
+                         threshold_ma=float(f"{10 ** log_thr:.4g}"),
+                         ensemble_spread_pct=round(float(100 * (10 ** std - 1)), 2),
+                         outside_trained_range=outside))
+    error = json.loads(mrg_surrogate.POPULATION_RESULTS_PATHS[fiber_model].read_text())["sets"]
+    median = lambda name: error[name]["with_population_cases"]["median_pct"]
+    return dict(configuration=configuration, fiber_model=FIBER_MODELS[fiber_model],
+                pulse=("biphasic: the stated phase, a 30 us gap, then an equal phase of the opposite sign"
+                       if pulse == "biphasic" else "one phase"),
                 fiber_site=dict(depth_below_cord_surface_mm=round(float(field.site_depth[site]), 2),
                                 from_midline_mm=round(float(field.site_x[site]), 2),
                                 from_lead_axis_mm={str(csf): round(float(field.distance(site, csf)), 2)
                                                    for csf in sorted(set(csf for _, csf, _ in cases))}),
-                polarity="anodic" if sign < 0 else "cathodic", thresholds=rows,
-                note="threshold_ma is for one cathodic (or anodic) phase. biphasic_threshold_ma multiplies it by "
-                     "the measured effect of an equal second phase after 30 us, given for pulse widths of 0.09 "
-                     "to 0.3 ms. ensemble_spread_pct is the disagreement between the five networks, not a "
-                     "calibrated error. Median error against NEURON was "
-                     f"{error['test']['with_diameter']['median_pct']:.2f}% inside the trained range and "
-                     f"{error['unseen_configuration']['with_diameter']['median_pct']:.2f}% for the guarded "
-                     "cathode, which the network never saw.",
+                polarity="anodic first" if sign < 0 else "cathodic first", thresholds=rows,
+                note="pulse_width_ms is the width of each phase. ensemble_spread_pct is the disagreement "
+                     "between the five networks, not a calibrated error. Median error against NEURON for the "
+                     f"biphasic pulse: {median('test'):.2f}% on held-out cases of the three other "
+                     f"configurations and {median('population'):.2f}% for the guarded cathode on fibers the "
+                     "network never saw.",
                 caveat=CAVEAT)
