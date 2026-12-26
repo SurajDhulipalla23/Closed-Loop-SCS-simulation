@@ -6,6 +6,7 @@ import mcp
 import numpy as np
 import pytest
 
+from control import calibrated
 from scs_mcp import tools
 
 
@@ -141,22 +142,38 @@ def test_fiber_thresholds_follow_the_physics_and_flag_extrapolation():
     assert by[(2.0, 0.1)] < by[(4.4, 0.1)]            # closer is easier
     assert by[(2.0, 0.3)] < by[(2.0, 0.1)]            # longer pulse is easier
     assert all(r["outside_trained_range"] == [] for r in result["thresholds"])
-    assert all(r["biphasic_threshold_ma"] > r["threshold_ma"] for r in result["thresholds"])     # second phase costs
     assert result["fiber_site"]["from_lead_axis_mm"]["2.0"] < result["fiber_site"]["from_lead_axis_mm"]["4.4"]
     shallow = tools.fiber_thresholds([9.0], configuration="monopolar")["thresholds"][0]["threshold_ma"]
     assert tools.fiber_thresholds([9.0], configuration="monopolar", depth_mm=1.8)["thresholds"][0]["threshold_ma"] > shallow
     assert tools.fiber_thresholds([14.0], configuration="monopolar")["thresholds"][0]["threshold_ma"] < shallow
-    anodic = tools.fiber_thresholds([9.0], [2.0], configuration="monopolar", anodic=True)["thresholds"][0]
-    assert anodic["threshold_ma"] > by[(2.0, 0.1)] and "biphasic_threshold_ma" not in anodic
-    guarded = tools.fiber_thresholds([14.0], [3.2], [0.1])["thresholds"][0]            # the default configuration
-    assert guarded["outside_trained_range"] == ["configuration"]
+    guarded = tools.fiber_thresholds([14.0], [3.2], [0.1, 0.45])["thresholds"]       # the default configuration
+    assert guarded[0]["outside_trained_range"] == []                                # the calibration's own case
+    assert guarded[1]["outside_trained_range"] == ["pulse width"]                   # longer than it was trained on there
+
+
+def test_fiber_thresholds_cover_both_fibers_and_both_pulse_shapes():
+    pytest.importorskip("torch")
+    case = ([9.0], [2.0], [0.1], "monopolar")
+    one = lambda **options: tools.fiber_thresholds(*case, **options)["thresholds"][0]
+    default = tools.fiber_thresholds(*case)
+    assert "sensory" in default["fiber_model"] and default["pulse"].startswith("biphasic")
+    assert default["thresholds"][0] == one(fiber_model=calibrated.MODEL, pulse="biphasic")
+    biphasic, single = one(fiber_model="mrg"), one(fiber_model="mrg", pulse="single_phase")
+    assert 1.05 < biphasic["threshold_ma"] / single["threshold_ma"] < 1.3            # the second phase costs
+    assert one(fiber_model="mrg", anodic=True)["threshold_ma"] != biphasic["threshold_ma"]
+    assert one(fiber_model="mrg", pulse="single_phase", anodic=True)["threshold_ma"] > single["threshold_ma"]
+    unseen = tools.fiber_thresholds([9.0], [3.2], [0.1], fiber_model="mrg", pulse="single_phase")["thresholds"][0]
+    assert unseen["outside_trained_range"] == ["pulse shape"]        # one phase with the guarded cathode: never trained on
+    with pytest.raises(tools.ModelInputError):
+        one(fiber_model="mrg_sensory", pulse="single_phase")         # that network knows the biphasic pulse only
+    with pytest.raises(tools.ModelInputError):
+        one(fiber_model="sweeney")
 
 
 def test_fiber_thresholds_agree_with_the_simulator_population():
     pytest.importorskip("torch")
     from control.plant import EcapPlant
-    from control import calibrated
-    p = EcapPlant(calibrated.BASE_PATH)                                     # cathodic phase, 0.1 ms
+    p = EcapPlant(calibrated.BASE_PATH)                                    # the same fiber, biphasic pulse, 0.1 ms
     fiber = int(np.argmin(np.abs(p.diameters[:30] - 9.0)))                 # a fiber of the first site
     predicted = tools.fiber_thresholds([float(p.diameters[fiber])], [3.25])["thresholds"][0]["threshold_ma"]
     assert predicted == pytest.approx(float(p.thresholds(3.25)[fiber]), rel=0.01)

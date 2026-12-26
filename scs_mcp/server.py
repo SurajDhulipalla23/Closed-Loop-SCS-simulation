@@ -17,7 +17,8 @@ INSTRUCTIONS = f"""\
 Tools for a computational model of ECAP-controlled spinal cord stimulation.
 
 The model is a finite-element model of the spinal canal with an epidural lead
-and MRG nerve fibers, calibrated to published ECAP recordings from patients.
+and sensory nerve fibers (a variant of the MRG fiber model), calibrated to
+published ECAP recordings from patients.
 Posture is given as the dorsal CSF thickness in mm: less fluid between the
 lead and the cord means a closer cord.
 
@@ -25,7 +26,7 @@ Start with model_info to learn the supported ranges and how far to trust the
 model. Use sweep for growth curves, propose_settings to find the current for a
 target ECAP or recruitment, run_closed_loop to test a controller through
 posture changes, and fiber_thresholds for single-fiber thresholds across pulse
-widths and electrode configurations.
+widths, electrode configurations and fiber types.
 
 {tools.CAVEAT} Say so whenever you report a setting from these tools.
 """
@@ -166,29 +167,33 @@ def run_closed_loop(controller: str = "proportional_step", target_ecap_uv: float
 @reports_input_errors
 def fiber_thresholds(diameters_um: list[float] = [9.0], csf_thicknesses_mm: list[float] | None = None,
                      pulse_widths_ms: list[float] = [0.1], configuration: str = "guarded_cathode",
-                     depth_mm: float = 0.2, lateral_mm: float = 0.2, anodic: bool = False) -> dict[str, Any]:
-    """Predict the activation threshold of single MRG fibers with the neural
+                     depth_mm: float = 0.2, lateral_mm: float = 0.2, anodic: bool = False,
+                     fiber_model: str | None = None, pulse: str = "biphasic") -> dict[str, Any]:
+    """Predict the activation threshold of single fibers with the neural
     surrogate, for every combination of diameter, dorsal CSF thickness and
-    pulse width. Use this to explore pulse width and electrode configuration,
-    which the ECAP tools hold fixed.
+    pulse width. Use this to explore pulse width, electrode configuration
+    and fiber type, which the ECAP tools hold fixed.
 
     Args:
         diameters_um: Fiber diameters, 5.7 to 16 um.
         csf_thicknesses_mm: Dorsal CSF thicknesses, each 1.5 to 5.0 mm.
             Default: the calibrated seated posture.
-        pulse_widths_ms: Pulse widths (trained range 0.05 to 0.5 ms).
+        pulse_widths_ms: Width of each phase (trained range 0.05 to 0.5 ms).
         configuration: "guarded_cathode" (half the return on each neighbour,
-            as the ECAP tools use; not in the training data), "monopolar",
-            "bipolar" (anode on the next contact, 7 mm away) or
-            "bipolar_wide" (anode two contacts away).
+            as the ECAP tools use), "monopolar", "bipolar" (anode on the next
+            contact, 7 mm away) or "bipolar_wide" (anode two contacts away).
         depth_mm: Depth of the fiber below the dorsal surface of the cord;
             the nearest modelled site in the dorsal half of the cord is used.
         lateral_mm: Distance of the fiber from the midline; the nearest
             modelled site is used.
-        anodic: Monopolar only: stimulate with an anode instead of a cathode.
+        anodic: Monopolar only: the first phase is anodic instead of cathodic.
+        fiber_model: "mrg" (the MRG fiber) or "mrg_sensory" (its sensory
+            variant). Default: the fiber the ECAP tools use (see model_info).
+        pulse: "biphasic" (default: the clinical pulse, as the ECAP tools
+            use) or "single_phase" (the MRG fiber only).
     """
     return tools.fiber_thresholds(diameters_um, csf_thicknesses_mm, pulse_widths_ms, configuration,
-                                  depth_mm, lateral_mm, anodic)
+                                  depth_mm, lateral_mm, anodic, fiber_model, pulse)
 
 
 def main():

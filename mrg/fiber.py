@@ -16,6 +16,14 @@ built.
 `Fiber` has the interface of nerve_3D.Fiber, with one difference: `z` lists
 every compartment, not just the nodes, because every compartment sees the
 field and contributes current to a recording.
+
+variant="sensory" builds the sensory axon of Gaines et al. (2018), J Comput
+Neurosci 45:29-43, on the same geometry: a node with shifted sodium
+kinetics, half the slow potassium and an added fast potassium current
+(axnode_sensory.mod), and active membrane under the myelin (slow and fast
+potassium and Ih, axinter_sensory.mod) where the MRG fiber is passive. The
+published models of dorsal column stimulation that this repository is
+compared with build on that axon.
 """
 import numpy as np
 
@@ -45,6 +53,17 @@ CELSIUS = 37.0
 DT = 0.0025                            # [ms] backward Euler: thresholds within 1% of dt -> 0 (mrg/validate.py)
 SPIKE_THRESHOLD = -20.0                # [mV]
 
+# Sensory variant (Gaines et al. 2018). Conductances under the myelin [S/cm2]
+# are per area of a section with the fiber's diameter, as published:
+# slow potassium, fast potassium, Ih, leak.
+SENSORY_V_REST = -79.3565              # [mV]
+SETTLE_MS, SETTLE_DT = 500.0, 5.0      # [ms] run to rest before a stimulus
+SENSORY_INTERNODE = {
+    "mysa": dict(gkbar=0.001324, gkf=0.1642, gq=0.003102, gl=0.001716),
+    "flut": dict(gkbar=0.001324, gkf=0.02737, gq=0.003102, gl=0.0001716),
+    "stin": dict(gkbar=0.001324, gkf=0.02737, gq=0.003102, gl=0.0001716),
+}
+
 
 def geometry(d_um):
     """Geometry of a fiber of this diameter [um], interpolated from the table."""
@@ -53,6 +72,23 @@ def geometry(d_um):
     g = {name: float(np.interp(d_um, DIAMETERS, column)) for name, column in TABLE.items()}
     g["stin_len"] = (g["internode"] - NODE_LEN - 2 * MYSA_LEN - 2 * g["flut_len"]) / STIN_PER_INTERNODE
     return g
+
+
+def settle(h, sensory=False):
+    """Put every fiber in NEURON at rest, at t = 0. The MRG fiber rests at
+    one potential. The sensory variant does not: Ih holds the membrane under
+    the myelin about 2 mV above the nodes, so it is run to its steady state
+    first, in steps too long for anything but the slow gates to matter. The
+    nodes then sit within 0.002 mV of the published -79.3565 mV."""
+    h.finitialize(SENSORY_V_REST if sensory else V_REST)
+    if sensory:
+        dt = h.dt
+        h.t, h.dt = -SETTLE_MS, SETTLE_DT
+        while h.t < -SETTLE_DT / 2:
+            h.fadvance()
+        h.dt, h.t = dt, 0.0
+        h.fcurrent()
+        h.frecord_init()
 
 
 def internode_mm(d_um):
@@ -89,14 +125,17 @@ def _periaxonal_resistance(inner_d, gap):
 class Fiber:
     """One MRG fiber as a chain of single-compartment NEURON sections."""
 
-    def __init__(self, index, diameter_um, z_start=None, n_nodes=None, record=True, record_span=None):
+    def __init__(self, index, diameter_um, z_start=None, n_nodes=None, record=True, record_span=None,
+                 variant="motor"):
         """By default the fiber spans nerve_3D's Z_START..Z_END_MIN. With
         record=True the membrane and periaxonal potentials of every
         compartment are recorded, which an ECAP needs; `record_span`
         (z_low, z_high) [mm] limits that to part of the fiber."""
         import nerve_3D as layout
         from neuron import h
-        self.h, self.diameter = h, diameter_um
+        self.h, self.diameter, self.variant = h, diameter_um, variant
+        sensory = variant == "sensory"
+        self.v_rest = SENSORY_V_REST if sensory else V_REST
         g = geometry(diameter_um)
         z_start = layout.Z_START if z_start is None else z_start
         inl_mm = g["internode"] * 1e-3
@@ -131,12 +170,17 @@ class Fiber:
             seg = sec(0.5)
             seg.xraxial[0] = _periaxonal_resistance(inner, gap)
             if kind == "node":
-                sec.insert("axnode")
+                sec.insert("axnode_sensory" if sensory else "axnode")
                 seg.xg[0], seg.xc[0] = 1e10, 0.0          # no myelin over the node
                 self.nodes.append(sec)
             else:
-                sec.insert("pas")
-                seg.pas.g, seg.pas.e = g_pas * inner / diam, V_REST
+                if sensory:
+                    sec.insert("axinter_sensory")
+                    for name, value in SENSORY_INTERNODE[kind].items():
+                        setattr(seg.axinter_sensory, name, value)
+                else:
+                    sec.insert("pas")
+                    seg.pas.g, seg.pas.e = g_pas * inner / diam, V_REST
                 seg.xg[0], seg.xc[0] = myelin_g, myelin_c
             if self.sections:
                 sec.connect(self.sections[-1](1))
@@ -161,6 +205,10 @@ class Fiber:
                           for i in self._recorded]
             probe = self.nodes[int(np.argmin(np.abs(self.node_z - layout.Z_REC)))]
             self.v_probe = h.Vector().record(probe(0.5)._ref_v, layout.REC_DT)
+
+    def initialize(self):
+        """Start the fiber (and every other fiber in NEURON) at rest."""
+        settle(self.h, self.variant == "sensory")
 
     def set_field(self, phi_mv):
         """Extracellular potential [mV] at every compartment (self.z)."""

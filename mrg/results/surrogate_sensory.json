@@ -1,0 +1,45 @@
+{
+  "n": {
+    "train": 2880,
+    "val": 360,
+    "test": 360,
+    "unseen_configuration": 300,
+    "unseen_sites": 300
+  },
+  "neuron_s_per_threshold": 7.800954053604239,
+  "sets": {
+    "test": {
+      "label": "Held out, same distribution",
+      "biphasic": {
+        "median_pct": 0.7926729122107512,
+        "mean_pct": 1.0030548951751643,
+        "p95_pct": 2.766848640267498,
+        "r2_log": 0.9997324555791861,
+        "max_pct": 8.400115174846789,
+        "median_sigma_log10": 0.0013818733859807253
+      }
+    },
+    "unseen_configuration": {
+      "label": "Unseen electrode configuration (guarded cathode)",
+      "biphasic": {
+        "median_pct": 2.298306393769761,
+        "mean_pct": 3.552672905881326,
+        "p95_pct": 11.456315248638024,
+        "r2_log": 0.9970449056046113,
+        "max_pct": 23.51535830513829,
+        "median_sigma_log10": 0.004466335289180279
+      }
+    },
+    "unseen_sites": {
+      "label": "Unseen fiber sites",
+      "biphasic": {
+        "median_pct": 0.8136613940306903,
+        "mean_pct": 1.073799852410823,
+        "p95_pct": 2.788081666695212,
+        "r2_log": 0.9996674151129127,
+        "max_pct": 11.694814201488823,
+        "median_sigma_log10": 0.0015029513742774725
+      }
+    }
+  }
+}

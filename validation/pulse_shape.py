@@ -2,6 +2,7 @@
 
     python -m validation.pulse_shape [--workers 8]                      # NEURON, about ten minutes
     python -m validation.pulse_shape --part pulse_width                 # the same against pulse width
+    python -m validation.pulse_shape --part surrogate [--model mrg_sensory]   # the surrogate against NEURON
 
 The patients' stimulators and the published model use a biphasic pulse: a
 cathodic phase, a 30 us gap, then an anodic phase of the same size. This
@@ -15,6 +16,17 @@ postures, it changes neither the drop in ECAP threshold nor the rise in growth
 rate between them. The second part asks the same of the pulse width: if the
 factor is the same at every pulse width, the second phase does not change the
 chronaxie either. Writes validation/results/pulse_shape.json.
+
+The third part checks the pulse-width response the calibration predicts. The
+ECAP threshold is set by the few most excitable fibers, and its chronaxie
+moves by about 50 us for every 1% that thresholds at 0.1 ms are off against
+those at 0.2 ms. So for the most excitable of the fibers no network was
+trained on, in the patients' postures, NEURON thresholds for the biphasic
+pulse are compared with three routes to them: the network the calibration
+uses (trained also on other fibers of this population), the general network
+(which never saw the patients' electrode configuration), and the cathodic
+network times the factor of part two. Writes
+validation/results/pulse_width_check_*.json.
 """
 import argparse
 import gc
@@ -38,27 +50,7 @@ PW_SITE_STEP = 4                   # every fourth site
 def biphasic_fiber(d_um, offset, model):
     """A ThresholdFiber whose pulse is followed by an equal anodic phase."""
     from surrogate import simulate
-
-    class Biphasic(simulate.ThresholdFiber):
-        def _pulse(self, phi_mv, pw_ms, dt, done):
-            h = self.h
-            h.dt = self.model.dt if dt is None else dt
-            h.finitialize(self.v_rest)
-            self._apply(phi_mv)
-            h.continuerun(pw_ms)
-            self._apply(np.zeros_like(phi_mv))
-            h.continuerun(pw_ms + GAP_MS)
-            self._apply(-phi_mv)
-            h.continuerun(2 * pw_ms + GAP_MS)
-            self._apply(np.zeros_like(phi_mv))
-            end = 2 * pw_ms + GAP_MS + simulate.T_AFTER
-            while h.t < end - h.dt / 2:
-                h.continuerun(min(h.t + simulate.CHECK_EVERY, end))
-                if done():
-                    return True
-            return False
-
-    return Biphasic(d_um, offset, model)
+    return simulate.ThresholdFiber(d_um, offset, model, gap_ms=GAP_MS)
 
 
 def _init():
@@ -76,12 +68,78 @@ def _task(task):
     return mono, both
 
 
+CHECK_PULSE_WIDTHS = (0.10, 0.15, 0.20)     # [ms] the range the patients' chronaxie was measured over
+CHECK_POSTURES = (2.25, 4.5)                # [mm] solved CSF thicknesses nearest the calibrated lying and seated
+CHECK_FIBERS = 40                           # the most excitable in each posture
+check_path = lambda model: HERE / "results" / f"pulse_width_check_{model}.json"
+
+
+def weiss_chronaxie_us(thresholds, pulse_widths_ms):
+    """Chronaxie [us] along the first axis: charge = rheobase * (pulse width + chronaxie)."""
+    pw = np.asarray(pulse_widths_ms)
+    shape = thresholds.shape
+    slope, intercept = np.polyfit(pw, (thresholds * pw.reshape(-1, *[1] * (len(shape) - 1))).reshape(len(pw), -1), 1)
+    return (1e3 * intercept / slope).reshape(shape[1:])
+
+
+def surrogate_check(model, workers):
+    """NEURON against the surrogate for the most excitable fibers that no
+    network was trained on."""
+    import fiber_models
+    from control import plant_fem
+    from fem import population
+    from mrg.surrogate import population_held_out
+    from surrogate import simulate
+    from validation import calibrate, population as study
+    field, (d_um, offset, site) = study.fiber_model(model)
+    contacts = study.CONFIGURATIONS["clinical"]["contacts"]
+    columns = [int(np.argmin(np.abs(field.dcsf - c))) for c in CHECK_POSTURES]
+    table = lambda **options: np.stack([plant_fem.surrogate_thresholds(
+        field, d_um, offset, site, contacts, model, pw, **options)[:, columns] for pw in CHECK_PULSE_WIDTHS])
+    direct = table(biphasic=True)                                                      # (pulse width, fiber, posture)
+    middle = np.where(population_held_out(len(d_um))[:, None], direct[len(CHECK_PULSE_WIDTHS) // 2], np.inf)
+    rows = [np.argsort(middle[:, k])[:CHECK_FIBERS] for k in range(len(columns))]
+    cases = [dict(d_um=d_um[i], offset=offset[i], pw_ms=pw, model=model, gap_ms=GAP_MS,
+                  phi=population.stimulus(field, d_um[[i]], offset[[i]], site[[i]], field.dcsf[c], contacts, model)[0])
+             for pw in CHECK_PULSE_WIDTHS for c, chosen in zip(columns, rows) for i in chosen]
+    truth, _ = simulate.solve_cases(cases, workers)
+    truth = truth.reshape(len(CHECK_PULSE_WIDTHS), len(columns), CHECK_FIBERS)
+    pick = lambda table: np.stack([table[:, chosen, k] for k, chosen in enumerate(rows)], axis=1)
+    predicted = {"calibration_network": pick(direct), "general_network": pick(table(biphasic=True, general=True))}
+    if fiber_models.get(model).biphasic_surrogate()[1] == 1.0:           # the fiber also has a cathodic surrogate
+        factor = calibrate.biphasic_factor(model, d_um)                  # (calibration's pulse widths, fiber)
+        at = [int(np.argmin(np.abs(calibrate.PW_GRID - pw))) for pw in CHECK_PULSE_WIDTHS]
+        predicted["cathodic_network_times_factor"] = pick(table() * factor[at][:, :, None])
+
+    def describe(thresholds):
+        chronaxie = weiss_chronaxie_us(thresholds, CHECK_PULSE_WIDTHS)
+        return dict(chronaxie_us=dict(median=float(np.median(chronaxie)),
+                                      by_posture={f"{c} mm": float(np.median(row)) for c, row in zip(CHECK_POSTURES, chronaxie)}),
+                    threshold_ratio_shortest_over_longest=float(np.median(thresholds[0] / thresholds[-1])))
+
+    out = dict(model=model, postures_mm=list(CHECK_POSTURES), pulse_widths_ms=list(CHECK_PULSE_WIDTHS),
+               fibers_per_posture=CHECK_FIBERS,
+               diameter_um=dict(min=float(min(d_um[r].min() for r in rows)), max=float(max(d_um[r].max() for r in rows))),
+               neuron=describe(truth))
+    for name, values in predicted.items():
+        error = 100 * (values / truth - 1)
+        out[name] = dict(describe(values),
+                         signed_error_pct_by_pulse_width=[float(np.median(e)) for e in error],
+                         median_abs_error_pct=float(np.median(np.abs(error))), max_abs_error_pct=float(np.abs(error).max()),
+                         chronaxie_error_us=float(np.median(weiss_chronaxie_us(values, CHECK_PULSE_WIDTHS)
+                                                            - weiss_chronaxie_us(truth, CHECK_PULSE_WIDTHS))))
+    check_path(model).write_text(json.dumps(out, indent=2) + "\n")
+    print(json.dumps(out, indent=1))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--workers", type=int, default=8)
-    parser.add_argument("--part", choices=("posture", "pulse_width"), default="posture")
-    parser.add_argument("--model", choices=("mrg", "sweeney"), default="mrg")
+    parser.add_argument("--part", choices=("posture", "pulse_width", "surrogate"), default="posture")
+    parser.add_argument("--model", choices=("mrg", "sweeney", "mrg_sensory"), default="mrg")
     args = parser.parse_args()
+    if args.part == "surrogate":
+        return surrogate_check(args.model, args.workers)
     MODEL, OUT = args.model, out_path(args.model)
 
     import fiber_models

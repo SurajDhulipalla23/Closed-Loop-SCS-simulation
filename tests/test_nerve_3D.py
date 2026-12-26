@@ -80,4 +80,4 @@ def test_all_comsol_exports_are_present_with_exact_names():
     # the file names differ in case (FiberA vs fiberC), which matters on Linux
     for condition in model.SITES.values():
         for csv_name, _ in condition:
-            assert (model.HERE / csv_name).is_file()
+            assert (model.COMSOL_DIR / csv_name).is_file()

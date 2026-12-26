@@ -1,7 +1,7 @@
 """Calibrate the model to published patient statistics, using the surrogate.
 
-    python -m validation.calibrate [--model sweeney|mrg]     # half an hour, no NEURON
-    python -m validation.calibrate --plot                    # figures for the models already run
+    python -m validation.calibrate [--model sweeney|mrg|mrg_sensory]     # half an hour, no NEURON
+    python -m validation.calibrate --plot                                # figures for the models already run
 
 The electrodes are the clinical ones by default (guarded cathode, bipolar
 recording); --configuration monopolar uses one cathode and a tripolar
@@ -31,10 +31,16 @@ At that size only a few percent of the fibers are firing: a handful of the
 1,410 simulated ones. So each simulated fiber is resolved into 64 sub-fibers
 with their own surrogate thresholds, 90,240 in all (EcapPlant.with_cells).
 
-The pulse is the patients': biphasic. The surrogate knows the cathodic phase
-only, so every threshold is multiplied by the effect of the second phase as
-measured in NEURON (validation/pulse_shape.py); --pulse cathodic leaves it
-out.
+The pulse is the patients': biphasic. The surrogates of the two MRG fibers
+were trained on biphasic pulses, including NEURON thresholds of this
+population with the patients' electrodes (mrg/surrogate.py --population), so
+their thresholds are for that pulse directly. The Sweeney surrogate knows the
+cathodic phase only; its thresholds are multiplied by the effect of the
+second phase as measured in NEURON (validation/pulse_shape.py), which for
+that fiber is nothing. Two earlier routes for the MRG fiber are kept for
+comparison: --second-phase general uses the network that never saw this
+population, --second-phase factor the cathodic network times the measured
+factor. --pulse cathodic leaves the second phase out.
 
 Two things are then predicted and compared with data the fit never saw: the
 chronaxie and rheobase of the ECAP threshold.
@@ -62,12 +68,16 @@ from control.plant import EcapPlant
 HERE = Path(__file__).parent
 REFERENCE = HERE / "data" / "brucker_hahn_2023.json"
 RESULTS = HERE / "results"
-MODELS = ("sweeney", "mrg")
+MODELS = ("sweeney", "mrg", "mrg_sensory")
 CONFIGURATION = "clinical"
 
 
-def _tag(model, configuration):
-    return model + ("" if configuration == CONFIGURATION else f"_{configuration}")
+def _tag(model, configuration, second_phase=None):
+    """Name of a run in file names. `second_phase` is "general" or "factor"
+    for the two earlier routes to the second phase (see the top of the file),
+    which exist only for a fiber that has a biphasic surrogate."""
+    earlier = second_phase in ("general", "factor") and fiber_models.get(model).biphasic_surrogate() is not None
+    return model + ("" if configuration == CONFIGURATION else f"_{configuration}") + (f"_{second_phase}" if earlier else "")
 
 
 PW_GRID = np.array([0.09, 0.10, 0.12, 0.15, 0.20, 0.30])        # [ms]
@@ -164,7 +174,7 @@ def anatomical_prior():
 SUB_DIAMETERS = 4          # diameters per sub-site within each fiber's band of diameters
 
 
-def cell_thresholds(model, tables, seed=0, contacts=None):
+def cell_thresholds(model, tables, seed=0, contacts=None, biphasic=False, general=False):
     """Thresholds [mA] of the sub-fibers of every simulated fiber's cell,
     shape (pulse widths, fibers, solved postures, sub-fibers).
 
@@ -193,20 +203,22 @@ def cell_thresholds(model, tables, seed=0, contacts=None):
                           / SUB_DIAMETERS)
     sub_d = np.clip(sub_d, *fiber_models.get(model).d_range)
     offset = np.array([fiber_models.get(model).node_offset(d) for d in sub_d.ravel()])
-    thresholds = plant_fem.surrogate_thresholds(dense, sub_d.ravel(), offset, sub_site.ravel(), contacts, model)
+    thresholds = plant_fem.surrogate_thresholds(dense, sub_d.ravel(), offset, sub_site.ravel(), contacts, model,
+                                                biphasic=biphasic, general=general)
     thresholds = thresholds.reshape(len(d_um), -1, thresholds.shape[1]).transpose(0, 2, 1)   # (fibers, postures, subs)
     reference = int(np.argmin(np.abs(PW_GRID - plant_fem.PW_MS)))
     return (thresholds[None] * (tables / tables[reference])[..., None]).astype(np.float32)
 
 
-def threshold_tables(model, contacts=None):
+def threshold_tables(model, contacts=None, biphasic=False, general=False):
     """Surrogate thresholds [mA] of every fiber, shape (pulse widths, fibers,
-    solved postures), and the population they belong to."""
+    solved postures), and the population they belong to. With `biphasic`
+    they are for the biphasic pulse (the model must have a surrogate for it)."""
     from control import plant_fem
     from fem import fields, population
     field = fields.load(fields.DORSAL_HALF_PATH)
     d_um, offset, site = population.superset(field.n_sites, model=model)
-    tables = np.stack([plant_fem.surrogate_thresholds(field, d_um, offset, site, contacts, model, pw)
+    tables = np.stack([plant_fem.surrogate_thresholds(field, d_um, offset, site, contacts, model, pw, biphasic, general)
                        for pw in PW_GRID])
     return field, d_um, site, tables
 
@@ -220,8 +232,7 @@ def biphasic_factor(model, d_um):
     """Biphasic over cathodic-only threshold for each pulse width of PW_GRID
     and each fiber, shape (pulse widths, fibers): measured with the full
     fiber model on a sample (validation/pulse_shape.py) and interpolated over
-    diameter. The patients' pulses were biphasic; the surrogate was trained
-    on the cathodic phase alone."""
+    diameter. For a surrogate trained on the cathodic phase alone."""
     from validation import pulse_shape
     part = json.loads(pulse_shape.out_path(model).read_text())["against_pulse_width"]
     assert np.allclose(part["pulse_widths_ms"], PW_GRID)
@@ -418,8 +429,9 @@ def summarize(features, target, reference, draws=4000, seed=0, population_prior=
 
 # --- figures -------------------------------------------------------------------
 
-BLUE, ORANGE, INK, MUTED, GRID = "#257de0", "#f47230", "#191919", "#666666", "#e6e6e6"
-MODEL_STYLE = {"sweeney": ("Sweeney fiber", BLUE), "mrg": ("MRG fiber", ORANGE)}
+BLUE, ORANGE, GREEN, INK, MUTED, GRID = "#257de0", "#f47230", "#12996f", "#191919", "#666666", "#e6e6e6"
+MODEL_STYLE = {"sweeney": ("Sweeney fiber", BLUE), "mrg": ("MRG fiber", ORANGE),
+               "mrg_sensory": ("MRG fiber, sensory variant", GREEN)}
 
 
 def _load_results():
@@ -441,7 +453,7 @@ def plot_fit(results, out):
             ("fit", "growth_rate_change", "Growth rate, lying ÷ seated", "{:.2f}", ratio),
             ("predictions", "chronaxie_us", "Chronaxie", "{:.0f} µs", None),
             ("predictions", "rheobase_ma", "Rheobase", "{:.1f} mA", None)]
-    fig, ax = plt.subplots(figsize=(9.2, 5.0))
+    fig, ax = plt.subplots(figsize=(9.2, 3.4 + 0.9 * len(results)))
     first = next(iter(results.values()))
     y_of = {}
     for k, (group, key, label, fmt, convert) in enumerate(rows):
@@ -455,20 +467,20 @@ def plot_fit(results, out):
         else:
             patients = first[group][key]["patients_median"]
             band = [v / patients for v in first[group][key]["patients_range"]]
-        ax.fill_betweenx([y - 0.36, y + 0.36], *band, color=GRID, lw=0)
-        ax.text(0.0105, y, label, ha="left", va="center", color=INK, fontsize=10)
-        ax.text(0.0105, y - 0.27, "patients " + fmt.format(patients), ha="left", va="center", color=MUTED, fontsize=8)
+        ax.fill_betweenx([y - 0.4, y + 0.4], *band, color=GRID, lw=0)
+        ax.text(0.0105, y + 0.1, label, ha="left", va="center", color=INK, fontsize=10)
+        ax.text(0.0105, y - 0.2, "patients " + fmt.format(patients), ha="left", va="center", color=MUTED, fontsize=8)
         for j, (model, result) in enumerate(results.items()):
             row, (name, color) = result[group][key], MODEL_STYLE[model]
             if group == "fit":
                 mid, (low, high) = convert(row["model_median"]), [convert(v) for v in row["model_interval90"]]
             else:
                 mid, low, high = row["median"], row["low"], row["high"]
-            yy = y + (0.14 if j == 0 else -0.14) * (len(results) > 1)
+            yy = y + 0.72 * (0.5 - (j + 0.5) / len(results))          # the models one above the other inside the band
             ax.plot([low / patients, high / patients], [yy, yy], color=color, lw=2, solid_capstyle="round")
-            ax.plot(mid / patients, yy, "o", color=color, ms=7, mec="white", mew=1.2)
-            ax.text(max(high / patients, mid / patients) * 1.12, yy, fmt.format(mid), color=INK, fontsize=8.5,
-                    va="center")
+            ax.plot(mid / patients, yy, "o", color=color, ms=6.5, mec="white", mew=1.2)
+            ax.text(max(high / patients, mid / patients) * 1.1, yy, fmt.format(mid), color=INK, fontsize=8,
+                    va="center", bbox=dict(facecolor="white", edgecolor="none", pad=0.6, alpha=0.75))
     ax.axvline(1, color=MUTED, lw=1)
     top = 0.75
     ax.text(1.06, top, "agreement", ha="left", va="bottom", color=MUTED, fontsize=8.5)
@@ -492,7 +504,7 @@ def plot_fit(results, out):
     for side in ("top", "right", "left"):
         ax.spines[side].set_visible(False)
     ax.spines["bottom"].set_color(GRID)
-    ax.set_title("Both fiber models can be fitted to the posture data; on pulse width, MRG is closer and neither is right"
+    ax.set_title("Every fiber fits the posture data; on pulse width the sensory variant is closest, and still too slow"
                  if len(results) > 1 else "Fit and predictions of the calibrated model",
                  loc="left", color=INK, fontsize=11, pad=10)
     fig.tight_layout()
@@ -545,10 +557,12 @@ def plot_parameters(results, out):
             ax.spines[side].set_visible(False)
         ax.spines["bottom"].set_color(GRID)
     if len(results) > 1:
-        axes[0, 0].legend(frameon=False, fontsize=8.5, loc="upper left", handlelength=1.4)
+        handles, labels = axes[0, 0].get_legend_handles_labels()
+        fig.legend(handles, labels, frameon=False, fontsize=8.5, loc="upper left", bbox_to_anchor=(0.012, 0.945),
+                   ncol=len(results), handlelength=1.4, columnspacing=1.6)
     fig.suptitle("What four patient numbers say about each unknown (posterior, each panel scaled to its peak)",
                  x=0.02, ha="left", color=INK, fontsize=11)
-    fig.tight_layout(rect=(0, 0, 1, 0.95), h_pad=1.6)
+    fig.tight_layout(rect=(0, 0, 1, 0.9 if len(results) > 1 else 0.95), h_pad=1.6)
     fig.savefig(out, dpi=200, facecolor="white")
     plt.close(fig)
 
@@ -605,8 +619,9 @@ def plot():
     results = _load_results()
     plot_fit(results, RESULTS / "calibration.png")
     plot_parameters(results, RESULTS / "calibration_parameters.png")
-    if "mrg" in results:
-        plot_population(results["mrg"], RESULTS / "calibration_population.png")
+    from control import calibrated
+    if calibrated.MODEL in results:                      # the fiber the calibrated simulator uses
+        plot_population(results[calibrated.MODEL], RESULTS / "calibration_population.png")
     print(f"wrote calibration.png, calibration_parameters.png and calibration_population.png for {', '.join(results)}")
 
 
@@ -620,11 +635,22 @@ def main():
     parser.add_argument("--plot", action="store_true", help="only draw the figures")
     parser.add_argument("--pulse", choices=("biphasic", "cathodic"), default="biphasic",
                         help="the patients' pulse shape (default), or the cathodic phase alone")
+    parser.add_argument("--second-phase", choices=("surrogate", "general", "factor"), default="surrogate",
+                        help="where the effect of the second phase comes from: the fiber's biphasic surrogate "
+                             "if it has one (default), the one that never saw this population, or the cathodic "
+                             "surrogate times the factor measured in NEURON")
     args = parser.parse_args()
     if args.plot:
         return plot()
     from validation import population as study
-    tag = _tag(args.model, args.configuration)
+    tag = _tag(args.model, args.configuration, args.second_phase)
+    # thresholds straight from a surrogate trained on biphasic pulses, where the fiber has one
+    direct = (args.pulse == "biphasic" and args.second_phase != "factor"
+              and fiber_models.get(args.model).biphasic_surrogate() is not None)
+    general = args.second_phase == "general"
+    # the cached thresholds are for the biphasic pulse when they come straight from such a surrogate
+    cached = tag if direct else _tag(args.model, args.configuration) + (
+        "_cathodic" if fiber_models.get(args.model).biphasic_surrogate() is not None else "")
     contacts = study.CONFIGURATIONS[args.configuration]["contacts"]
     plant_path = study.plant_path(args.model, args.configuration)
 
@@ -639,31 +665,41 @@ def main():
     elif args.reuse and features_path.exists():
         features = np.load(features_path)["features"].astype(float)
     else:
-        cells_path = HERE / "data" / f"calibration_cells_{tag}.npy"               # 35 MB, not kept in git
-        tables_path = HERE / "data" / f"calibration_tables_{tag}.npy"
+        cells_path = HERE / "data" / f"calibration_cells_{cached}.npy"            # 35 MB, not kept in git
+        tables_path = HERE / "data" / f"calibration_tables_{cached}.npy"
         if tables_path.exists():                                                  # surrogate thresholds of an earlier run
             field, (d_um, _, site) = study.fiber_model(args.model)
             tables = np.load(tables_path)
         else:
-            field, d_um, site, tables = threshold_tables(args.model, contacts)
+            field, d_um, site, tables = threshold_tables(args.model, contacts, direct, general)
             np.save(tables_path, tables)
             print(f"{tables.size:,} surrogate thresholds in {time.perf_counter() - start:.0f} s", flush=True)
         if not cells_path.exists():
-            cells = cell_thresholds(args.model, tables, contacts=contacts)
+            cells = cell_thresholds(args.model, tables, contacts=contacts, biphasic=direct, general=general)
             np.save(cells_path, cells)
             print(f"{cells[0].size:,} more for the sub-fibers, {time.perf_counter() - start:.0f} s", flush=True)
-        factor = biphasic_factor(args.model, d_um) if args.pulse == "biphasic" else None
+        factor = biphasic_factor(args.model, d_um) if args.pulse == "biphasic" and not direct else None
         curves = growth_curves(plant_path, tables, cells_path, field, site, d_um, args.workers, factor)
         np.savez_compressed(cache, curves=curves.astype(np.float32))
         print(f"{np.prod(curves.shape[:3]):,} growth curves in {time.perf_counter() - start:.0f} s", flush=True)
     if features is None:
         features = feature_tables(curves, ceiling)
-        np.savez_compressed(features_path, features=features.astype(np.float32), ceiling_uv=ceiling,
-                            pw_ms=PW_GRID, steepness=STEEPNESS, dcsf_mm=DCSF_GRID, fibers=N_GRID, pulse=args.pulse)
-    pulse = str(np.load(features_path)["pulse"])
+        second_phase = ("none" if args.pulse == "cathodic" else "measured factor" if not direct
+                        else "general surrogate" if general else "surrogate")
+        stored = np.load(features_path) if features_path.exists() else {}
+        unchanged = ("second_phase" in stored and str(stored["second_phase"]) == second_phase
+                     and str(stored["pulse"]) == args.pulse
+                     and np.array_equal(stored["features"], features.astype(np.float32), equal_nan=True))
+        if not unchanged:                                   # a rewrite of the same table would only change its bytes
+            np.savez_compressed(features_path, features=features.astype(np.float32), ceiling_uv=ceiling,
+                                pw_ms=PW_GRID, steepness=STEEPNESS, dcsf_mm=DCSF_GRID, fibers=N_GRID,
+                                pulse=args.pulse, second_phase=second_phase)
+    saved = np.load(features_path)
+    pulse = str(saved["pulse"])
     target = targets(reference)
     result = summarize(features, target, reference)
     result["pulse"] = pulse
+    result["second_phase"] = str(saved["second_phase"]) if "second_phase" in saved else "measured factor"
     result["anatomy"] = anatomy()
     result["with_anatomy"] = summarize(features, target, reference, population_prior=anatomical_prior())
     result["ecap_at_discomfort_uv"] = ceiling

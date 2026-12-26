@@ -1,0 +1,117 @@
+{
+  "n": {
+    "cathodic": {
+      "train": 2880,
+      "val": 360,
+      "test": 360,
+      "unseen_configuration": 300,
+      "unseen_sites": 300
+    },
+    "biphasic": {
+      "train": 2880,
+      "val": 360,
+      "test": 360,
+      "unseen_configuration": 300,
+      "unseen_sites": 300
+    }
+  },
+  "neuron_s_per_threshold": 5.970687758578251,
+  "second_phase_changes_threshold": {
+    "cathodic_first": {
+      "n": 3806,
+      "median_pct": 11.137350334481756,
+      "low_pct": -45.842301176282305,
+      "high_pct": 26.90509571917332
+    },
+    "anodic_first": {
+      "n": 394,
+      "median_pct": 9.346439907288563,
+      "low_pct": -43.291067232529805,
+      "high_pct": 18.39071101211693
+    }
+  },
+  "cases_with_both_pulse_shapes": 4200,
+  "sets": {
+    "test": {
+      "label": "Held out, same distribution",
+      "cathodic": {
+        "median_pct": 0.5147887833487519,
+        "mean_pct": 0.6111911246969265,
+        "p95_pct": 1.520775937047911,
+        "r2_log": 0.9999148599116092,
+        "max_pct": 2.9489140572302786,
+        "median_sigma_log10": 0.0012294950429350138
+      },
+      "biphasic": {
+        "median_pct": 0.6379946589719188,
+        "mean_pct": 0.8051282811693958,
+        "p95_pct": 2.261511413825742,
+        "r2_log": 0.9998311930153634,
+        "max_pct": 5.939123047701445,
+        "median_sigma_log10": 0.0010967113776132464
+      },
+      "biphasic_ignoring_second_phase": {
+        "median_pct": 13.952968801157368,
+        "mean_pct": 23.840532478612324,
+        "p95_pct": 107.47634340181413,
+        "r2_log": 0.8769308018716679,
+        "max_pct": 310.12568959374266,
+        "median_sigma_log10": 0.0015331658069044352
+      }
+    },
+    "unseen_configuration": {
+      "label": "Unseen electrode configuration (guarded cathode)",
+      "cathodic": {
+        "median_pct": 1.2413728543140157,
+        "mean_pct": 1.3859364918046886,
+        "p95_pct": 3.3111818838330564,
+        "r2_log": 0.9996340408103316,
+        "max_pct": 5.589872675398544,
+        "median_sigma_log10": 0.004798121750354767
+      },
+      "biphasic": {
+        "median_pct": 0.8928445751072212,
+        "mean_pct": 1.2450820912608298,
+        "p95_pct": 3.8838550562345064,
+        "r2_log": 0.9996589459785461,
+        "max_pct": 6.732624316999192,
+        "median_sigma_log10": 0.00490672467276454
+      },
+      "biphasic_ignoring_second_phase": {
+        "median_pct": 9.358433996693567,
+        "mean_pct": 10.346917803020002,
+        "p95_pct": 20.51680938762725,
+        "r2_log": 0.980972286255808,
+        "max_pct": 25.5387767309348,
+        "median_sigma_log10": 0.008276732638478279
+      }
+    },
+    "unseen_sites": {
+      "label": "Unseen fiber sites",
+      "cathodic": {
+        "median_pct": 0.5404036399225709,
+        "mean_pct": 0.6438704476177044,
+        "p95_pct": 1.541661716217518,
+        "r2_log": 0.9999123189117365,
+        "max_pct": 4.153496496696385,
+        "median_sigma_log10": 0.0012199417687952518
+      },
+      "biphasic": {
+        "median_pct": 0.5970557222657269,
+        "mean_pct": 0.8182245384820405,
+        "p95_pct": 2.3500615231401,
+        "r2_log": 0.9998055814709412,
+        "max_pct": 7.171774427087385,
+        "median_sigma_log10": 0.0012271080631762743
+      },
+      "biphasic_ignoring_second_phase": {
+        "median_pct": 14.715889237152357,
+        "mean_pct": 22.8255756166262,
+        "p95_pct": 108.41037013889989,
+        "r2_log": 0.8979410497723653,
+        "max_pct": 238.8226269431203,
+        "median_sigma_log10": 0.0015904947649687529
+      }
+    }
+  }
+}

@@ -68,14 +68,19 @@ SITES = {
 }
 
 
+COMSOL_DIR = HERE / "comsol"       # the COMSOL model and its line exports
+
+MECHANISMS = ("sweeney", "axnode", "axnode_sensory", "axinter_sensory")
+
+
 def load_mechanisms():
-    """Make sure the compiled mechanisms are available: 'sweeney', and
-    'axnode' for the MRG fiber (mrg/fiber.py)."""
+    """Make sure the compiled mechanisms are available: 'sweeney', 'axnode'
+    for the MRG fiber and two more for its sensory variant (mrg/fiber.py)."""
     def available():
         try:
             probe = h.Section(name="probe")
-            probe.insert("sweeney")
-            probe.insert("axnode")
+            for name in MECHANISMS:
+                probe.insert(name)
             return True
         except ValueError:
             return False
@@ -83,7 +88,7 @@ def load_mechanisms():
     if not available():          # not auto-loaded from the current directory
         neuron.load_mechanisms(str(HERE), warn_if_already_loaded=False)
     if not available():
-        sys.exit(f"The 'sweeney' and 'axnode' mechanisms are not compiled. Run `nrnivmodl` in {HERE} first.")
+        sys.exit(f"The mechanisms {', '.join(MECHANISMS)} are not all compiled. Run `nrnivmodl` in {HERE} first.")
 
 
 def comsol_potential(csv_name, z_nodes_mm):
@@ -93,7 +98,7 @@ def comsol_potential(csv_name, z_nodes_mm):
     source. Outside the exported line the edge value is held: the export only
     covers the 10 mm FEM domain, and extrapolating its slope is not justified.
     """
-    data = np.genfromtxt(HERE / csv_name, delimiter=",", comments="%")
+    data = np.genfromtxt(COMSOL_DIR / csv_name, delimiter=",", comments="%")
     z_mm, v_mv = data[:, 0] * 1e3, data[:, 1] * 1e3
     return np.interp(z_nodes_mm, z_mm, v_mv)
 
@@ -209,21 +214,34 @@ def simulate_site(diameters, phi_fn, recording, amp_ma, fiber_model="sweeney"):
 
     `recording` is the electrode-to-fiber distance [mm] or a recording
     function; see Fiber.recorded_potential. `fiber_model` is "sweeney" (the
-    Fiber class above) or "mrg" (fiber_models.py)."""
+    Fiber class above), "mrg" or "mrg_sensory" (fiber_models.py). A fiber
+    model whose thresholds are for the biphasic pulse gets that pulse: an
+    equal phase of the opposite sign after surrogate.simulate.GAP_MS."""
     import fiber_models
     fiber_model = fiber_models.get(fiber_model)
+    gap_ms = None
+    if fiber_model.pulse == "biphasic":
+        from surrogate import simulate
+        gap_ms = simulate.GAP_MS
     fibers = [fiber_model.fiber(i, d) for i, d in enumerate(diameters)]
     fields = [phi_fn(f.z) * amp_ma for f in fibers]
     t_vec = h.Vector().record(h._ref_t, REC_DT)
 
     h.dt = fiber_model.dt
-    h.finitialize(V_REST)
+    fiber_model.initialize()
     h.continuerun(STIM_DELAY)
     for fiber, field in zip(fibers, fields):      # pulse on
         fiber.set_field(field)
     h.continuerun(STIM_DELAY + STIM_DUR)
     for fiber, field in zip(fibers, fields):      # pulse off
         fiber.set_field(np.zeros_like(field))
+    if gap_ms is not None:                        # second phase
+        h.continuerun(STIM_DELAY + STIM_DUR + gap_ms)
+        for fiber, field in zip(fibers, fields):
+            fiber.set_field(-field)
+        h.continuerun(STIM_DELAY + 2 * STIM_DUR + gap_ms)
+        for fiber, field in zip(fibers, fields):
+            fiber.set_field(np.zeros_like(field))
     h.continuerun(TSTOP)
 
     ecap = sum(f.recorded_potential(recording) for f in fibers)

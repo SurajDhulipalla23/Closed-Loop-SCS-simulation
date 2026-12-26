@@ -30,18 +30,25 @@ DELAY_GRID = np.array([1.5, 2.75, 4.0, 5.25])
 PW_MS = 0.1
 
 
-def surrogate_thresholds(field, d_um, offset, site, contacts=None, model="sweeney", pw_ms=PW_MS):
-    """Thresholds [mA] of each fiber at each solved posture."""
+def surrogate_thresholds(field, d_um, offset, site, contacts=None, model="sweeney", pw_ms=PW_MS, biphasic=False,
+                         general=False):
+    """Thresholds [mA] of each fiber at each solved posture, for the pulse
+    the model's surrogate was trained on; with `biphasic`, for the biphasic
+    pulse (the model must have a surrogate for it: fiber_models.py), from
+    the network trained also on the calibration's fibers unless `general`."""
     import fiber_models
     from fem import population
     from surrogate import fields as windows, train
-    ensemble = train.load_ensemble(fiber_models.get(model).surrogate_path)
+    path, flag = (fiber_models.get(model).biphasic_surrogate(general) if biphasic
+                  else (fiber_models.get(model).surrogate_path, 0.0))
+    ensemble = train.load_ensemble(path)
     columns = []
     for dcsf in field.dcsf:
         shape, scale = windows.normalize(windows.drive(
             population.stimulus(field, d_um, offset, site, dcsf, contacts, model)))
         log_thr, _ = ensemble.predict(dict(shape=shape, scale=scale, d_um=np.asarray(d_um, float),
-                                           log_pw=np.full(len(d_um), np.log10(pw_ms))))
+                                           log_pw=np.full(len(d_um), np.log10(pw_ms)),
+                                           biphasic=np.full(len(d_um), flag)))
         columns.append(10 ** log_thr)
     return np.stack(columns, axis=1)
 
@@ -50,11 +57,14 @@ def _delay_task(task):
     """Firing delay of one fiber on the (drive, posture) grid, relative to the
     condition its waveform was recorded in. Runs in a worker process."""
     import gc
+    import fiber_models
     from surrogate import simulate
     d_um, offset, phi, thresholds, reference_phi, reference_ma, model = task
     gc.collect()                     # no fiber of an earlier task may be left in NEURON
     fiber = simulate.ThresholdFiber(d_um, offset, model)
-    reference = fiber.arrival_time(reference_ma * reference_phi, PW_MS)
+    reference = fiber.arrival_time(reference_ma * reference_phi, PW_MS)      # as the waveform was recorded: one phase
+    if fiber_models.get(model).pulse == "biphasic":                          # the thresholds are for the biphasic pulse
+        fiber.gap_ms = simulate.GAP_MS
     table = np.array([[fiber.arrival_time(drive * thr * field, PW_MS) for field, thr in zip(phi, thresholds)]
                       for drive in DRIVE_GRID]) - reference
     return fill_missing(table)
@@ -123,7 +133,7 @@ def site_waveforms(field, site, d_um, drive_ma, contacts=None, recording=None, p
             for f, amp in zip(fibers, drive_ma)]
     t_vec = h.Vector().record(h._ref_t, model.REC_DT)
     h.dt = fiber_model.dt
-    h.finitialize(model.V_REST)
+    fiber_model.initialize()
     h.continuerun(model.STIM_DELAY)
     for fiber, potential in zip(fibers, stim):
         fiber.set_field(potential)
@@ -158,6 +168,7 @@ def build(out=DATA_PATH, workers=8, contacts=None, recording=None, field_path=No
     postures the waveforms are stored at (evenly spaced; default every solved
     posture), which also sets the range of postures the plant covers.
     `fiber_model` is "sweeney" or "mrg" (fiber_models.py)."""
+    import fiber_models
     import nerve_3D as model
     from fem import fields, population
     from surrogate import simulate
@@ -166,7 +177,8 @@ def build(out=DATA_PATH, workers=8, contacts=None, recording=None, field_path=No
     field = fields.load(*([] if field_path is None else [field_path]))
     d_um, offset, site = population.fibers(field.n_sites) if fibers is None else fibers
     postures = field.dcsf if template_postures is None else np.asarray(template_postures, float)
-    thresholds = surrogate_thresholds(field, d_um, offset, site, contacts, fiber_model)
+    thresholds = surrogate_thresholds(field, d_um, offset, site, contacts, fiber_model,
+                                      biphasic=fiber_models.get(fiber_model).pulse == "biphasic")
     print(f"thresholds at {BASELINE_DCSF} mm: {np.quantile(thresholds[:, np.argmin(np.abs(field.dcsf - 3.25))], [0, 0.1, 0.5, 1]).round(1)} mA "
           "(lowest, 10%, median, highest)", flush=True)
 
@@ -195,6 +207,22 @@ def build(out=DATA_PATH, workers=8, contacts=None, recording=None, field_path=No
                         posture_range=np.array([postures[0], postures[-1]]), baseline=BASELINE_DCSF,
                         max_current=float(2 * thresholds.max()))
     print(f"wrote {out} ({out.stat().st_size / 1e6:.1f} MB)")
+
+
+def refresh_thresholds(path, contacts=None, field_path=None, fibers=None, fiber_model="sweeney"):
+    """Replace a built plant's thresholds with the current surrogate's, after
+    the surrogate was retrained. Waveforms and firing delays are kept."""
+    import fiber_models
+    from fem import fields, population
+    field = fields.load(*([] if field_path is None else [field_path]))
+    d_um, offset, site = population.fibers(field.n_sites) if fibers is None else fibers
+    saved = dict(np.load(path))
+    thresholds = surrogate_thresholds(field, d_um, offset, site, contacts, fiber_model,
+                                      biphasic=fiber_models.get(fiber_model).pulse == "biphasic")
+    change = 100 * np.abs(thresholds / saved["thresholds_ma"] - 1)
+    saved.update(thresholds_ma=thresholds.astype(np.float32), max_current=float(2 * thresholds.max()))
+    np.savez_compressed(path, **saved)
+    print(f"thresholds replaced in {path}: median change {np.median(change):.2f} %, largest {change.max():.1f} %")
 
 
 # --- full-model runs to check the plant against ------------------------------

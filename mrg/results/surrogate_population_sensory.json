@@ -1,0 +1,106 @@
+{
+  "n": {
+    "general_training_cases": 2880,
+    "population_training_cases": 1087,
+    "population_fibers_never_trained_on": 143,
+    "population_cases_on_those_fibers": 300
+  },
+  "neuron_s_per_threshold": 19.982473290706945,
+  "sets": {
+    "test": {
+      "label": "Held out, same distribution",
+      "general_network": {
+        "median_pct": 0.7926729122107512,
+        "mean_pct": 1.0030548951751643,
+        "p95_pct": 2.766848640267498,
+        "r2_log": 0.9997324555791861,
+        "max_pct": 8.400115174846789,
+        "median_sigma_log10": 0.0013818733859807253
+      },
+      "with_population_cases": {
+        "median_pct": 0.5923052767663362,
+        "mean_pct": 0.7921974824273469,
+        "p95_pct": 2.217526287655556,
+        "r2_log": 0.9998228719767601,
+        "max_pct": 7.321977186444817,
+        "median_sigma_log10": 0.0011682759504765272
+      }
+    },
+    "unseen_configuration": {
+      "label": "Unseen electrode configuration (guarded cathode)",
+      "general_network": {
+        "median_pct": 2.298306393769761,
+        "mean_pct": 3.552672905881326,
+        "p95_pct": 11.456315248638024,
+        "r2_log": 0.9970449056046113,
+        "max_pct": 23.51535830513829,
+        "median_sigma_log10": 0.004466335289180279
+      },
+      "with_population_cases": {
+        "median_pct": 0.48810000757428806,
+        "mean_pct": 0.5921823692212108,
+        "p95_pct": 1.4899694175091829,
+        "r2_log": 0.9999331535146218,
+        "max_pct": 2.7047583847639944,
+        "median_sigma_log10": 0.0011797386687248945
+      }
+    },
+    "unseen_sites": {
+      "label": "Unseen fiber sites",
+      "general_network": {
+        "median_pct": 0.8136613940306903,
+        "mean_pct": 1.073799852410823,
+        "p95_pct": 2.788081666695212,
+        "r2_log": 0.9996674151129127,
+        "max_pct": 11.694814201488823,
+        "median_sigma_log10": 0.0015029513742774725
+      },
+      "with_population_cases": {
+        "median_pct": 0.5727905515051313,
+        "mean_pct": 0.820199156094262,
+        "p95_pct": 2.217832975364242,
+        "r2_log": 0.9997830807108027,
+        "max_pct": 9.30137354666767,
+        "median_sigma_log10": 0.0012083344627171755
+      }
+    },
+    "population": {
+      "label": "The calibration's population, fibers never trained on",
+      "general_network": {
+        "median_pct": 2.590171191979296,
+        "mean_pct": 3.4459354375791817,
+        "p95_pct": 11.066784224153256,
+        "r2_log": 0.9970845028310745,
+        "max_pct": 23.003341870035076,
+        "median_sigma_log10": 0.0041872719302773476
+      },
+      "with_population_cases": {
+        "median_pct": 0.4463557953185593,
+        "mean_pct": 0.51022040683251,
+        "p95_pct": 1.0782210390470568,
+        "r2_log": 0.9999332570384779,
+        "max_pct": 5.525849826430207,
+        "median_sigma_log10": 0.0009344221325591207
+      }
+    },
+    "population_most_excitable": {
+      "label": "The same, most excitable fifth",
+      "general_network": {
+        "median_pct": 2.6040588195478054,
+        "mean_pct": 2.434289072948243,
+        "p95_pct": 4.104262147298832,
+        "r2_log": 0.9978314623659836,
+        "max_pct": 6.664638577529624,
+        "median_sigma_log10": 0.003865921637043357
+      },
+      "with_population_cases": {
+        "median_pct": 0.40202811040838116,
+        "mean_pct": 0.4528642076370007,
+        "p95_pct": 0.9894648841375985,
+        "r2_log": 0.9999110280440154,
+        "max_pct": 1.2047877314264155,
+        "median_sigma_log10": 0.000851739605423063
+      }
+    }
+  }
+}

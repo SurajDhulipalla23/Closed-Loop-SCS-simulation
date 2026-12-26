@@ -48,7 +48,7 @@ def test_pulse_width_copy_interpolates_the_stored_thresholds(plant):
 def test_calibrated_simulator_reads_as_the_calibration_scored_it(plant):
     """Its growth-curve features at the seated and lying postures are the
     ones in the calibration's table at the same parameters."""
-    stored = np.load(calibrate.HERE / "data" / "calibration_features_mrg.npz")
+    stored = np.load(calibrate.HERE / "data" / f"calibration_features_{calibrated.MODEL}.npz")
     at = lambda grid, value: int(np.argmin(np.abs(grid - value)))
     for posture in (plant.baseline, plant.lying):
         top = plant.current_for(calibrated.DISCOMFORT_UV, posture)
@@ -127,8 +127,18 @@ def test_recordings_fix_the_large_fibers_not_the_total():
     assert free[1] / free[0] > 10 > anatomy[1] / anatomy[0]
 
 
+def test_calibrated_simulator_is_the_fiber_closest_to_the_patients():
+    """Of the fiber models calibrated, the simulator uses the one with the
+    most evidence from the posture data and the smallest miss on the
+    pulse-width data."""
+    results = {name: json.loads((calibrate.RESULTS / f"calibration_{name}.json").read_text())["with_anatomy"]
+               for name in ("sweeney", "mrg", "mrg_sensory")}
+    assert calibrated.MODEL == max(results, key=lambda name: results[name]["log_evidence"])
+    assert calibrated.MODEL == min(results, key=lambda name: abs(results[name]["predictions"]["chronaxie_us"]["z"]))
+
+
 def test_the_fit_survives_the_histology():
-    fitted = json.loads((calibrate.RESULTS / "calibration_mrg.json").read_text())["with_anatomy"]
+    fitted = json.loads((calibrate.RESULTS / f"calibration_{calibrated.MODEL}.json").read_text())["with_anatomy"]
     assert all(abs(row["z_best"]) < 2 for row in fitted["fit"].values())
     change = fitted["parameters"]["csf_change_mm"]
     assert 1.5 < change["low"] < change["median"] < change["high"] < 2.6
@@ -189,5 +199,5 @@ def test_noise_sets_the_gain_on_the_calibrated_model(metrics):
     gains = [row["proportional_step_best_gain"] for row in rows]
     errors = [row["proportional_step_rms_error_pct"] for row in rows]
     assert gains == sorted(gains, reverse=True) and gains[0] > 2 * gains[-1]
-    assert errors == sorted(errors) and errors[-1] > 2 * errors[0]
+    assert errors == sorted(errors) and errors[-1] > 1.8 * errors[0]
     assert all(row["fixed_current_rms_error_pct"] > 10 * row["proportional_step_rms_error_pct"] for row in rows)

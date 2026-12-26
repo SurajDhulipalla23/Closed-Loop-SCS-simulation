@@ -9,7 +9,7 @@ compared with ordinary fixed-current stimulation.
 The controller was developed on two earlier models (the next sections) and
 then run on the model [calibrated to patient recordings](#on-the-calibrated-model),
 shown above. On that model a fixed current puts the ECAP above the patients'
-discomfort level on 30% of pulses, and the closed loop on 0.2%.
+discomfort level on 30% of pulses, and the closed loop on 0.1%.
 
 ## Results
 
@@ -143,56 +143,58 @@ recruited.
 The same scenario on the simulator at the parameters the calibration to
 patient recordings gives
 ([validation/README.md](../validation/README.md#calibration-to-the-patients)):
-MRG fibers across the dorsal half of the cord, guarded cathode, bipolar
-recording, the patients' biphasic pulse (200 µs per phase), 221,000 fibers
-with numbers falling 55% per µm of diameter, and a dorsal CSF thickness of
-4.1 mm seated and 1.9 mm lying down (`calibrated.py`). Nothing about the
-setup is borrowed from a published model any more:
+sensory MRG fibers across the dorsal half of the cord, guarded cathode,
+bipolar recording, the patients' biphasic pulse (200 µs per phase), 248,000
+fibers with numbers falling 63% per µm of diameter, and a dorsal CSF
+thickness of 4.1 mm seated and 2.0 mm lying down (`calibrated.py`). Nothing
+about the setup is borrowed from a published model any more:
 
 - **Target:** half the patients' median ECAP at discomfort, 9.7 µV.
-- **Programmed current:** the one that gives it when seated, 4.2 mA, 86% of
+- **Programmed current:** the one that gives it when seated, 4.5 mA, 85% of
   the current that reaches discomfort.
 - **Measurement noise:** 2 µV per pulse. This is an assumption, and it is a
   fifth of the target.
 
 | | Fixed current | Fixed-step controller | Proportional-step controller |
 |---|---|---|---|
-| Pulses above the discomfort-level ECAP (19.4 µV) | 30.2% | 0.4% | **0.2%** |
-| Pulses within ±20% of target | 28.4% | 72.0% | **76.7%** |
-| RMS ECAP error | 1,103% | 26.4% | **20.7%** |
-| ECAP range | 3–283 µV | 2–26 µV | 1–24 µV |
-| Current range | 4.2 mA | 1.1–5.0 mA | 1.2–5.3 mA |
-| Fibers recruited | 0.1–20% | 0–1.1% | 0–1.0% |
+| Pulses above the discomfort-level ECAP (19.4 µV) | 29.9% | 0.1% | **0.1%** |
+| Pulses within ±20% of target | 25.6% | 72.8% | **78.5%** |
+| RMS ECAP error | 1,116% | 23.3% | **20.8%** |
+| ECAP range | 2–301 µV | 1–21 µV | 1–24 µV |
+| Current range | 4.5 mA | 1.2–5.7 mA | 1.3–5.8 mA |
+| Fibers recruited | 0–17% | 0–0.6% | 0–0.6% |
 
 - **Lying down at a fixed current is far worse here than in the earlier
-  models.** The ECAP goes from 10 µV to over 200 µV, ten times the
-  discomfort level, because the calibrated cord moves 2.2 mm and the ECAP
-  threshold falls from 3.2 to 1.0 mA, well under the programmed 4.2 mA.
+  models.** The ECAP goes from 10 µV to over 230 µV, twelve times the
+  discomfort level, because the calibrated cord moves 2.1 mm and the ECAP
+  threshold falls from 3.6 to 1.2 mA, well under the programmed 4.5 mA.
   Sizes above the discomfort level are an extrapolation: the calibration
   fits the growth curve only up to it.
-- **Feedback removes it.** The loop takes the current down to 1.3 mA and
-  the ECAP stays near the target.
+- **Feedback removes it.** The loop takes the current down to 1.5 mA and
+  the ECAP stays at the target.
 - **The loop is now limited by noise, not by speed.** On this model ECAPs
   are a few microvolts, so a 2 µV measurement error is a 20% error. The
   controller has to average, which means a lower gain:
 
 | Measurement noise per pulse | 0 µV | 1 µV | 2 µV | 5 µV |
 |---|---|---|---|---|
-| Best gain | 1.3 | 0.9 | 0.5 | 0.3 |
-| RMS ECAP error at that gain | 15.6% | 17.2% | 20.7% | 36.0% |
+| Best gain | 1.9 | 1.1 | 0.7 | 0.3 |
+| RMS ECAP error at the gain used, 0.5 | 17.2% | 18.3% | 20.8% | 33.5% |
 
+- **The gain used is not tuned to this model.** It is the 0.5 chosen on the
+  first model. The best gain here at 2 µV is 0.7, which gives 19.3%.
 - **Walking is the hard case.** The cord moves at about 2 Hz and the
   low-gain loop only partly follows: the ECAP swings between about 4 and
-  20 µV with feedback, against 3 and 30 µV without.
-- **Percentage steps suit every posture again.** From 4.7 to 1.7 mm of CSF
-  the ECAP's growth per mA varies 6-fold and its growth per relative change
-  in current 1.5-fold. The fixed-step controller keeps its error under 30%
-  for gains of 0.15 to 0.4 only; the proportional-step controller from 0.2
-  to 1.1.
-- **A constant ECAP is close to a constant number of fibers here:** 0.45% of
-  them seated and 0.3% lying down, about 1,000 and 700 fibers. The six-fold
-  difference of the first model does not survive the layered field and the
-  bipolar recording.
+  16 µV with feedback, against 2 and 24 µV without.
+- **Percentage steps suit every posture again.** From 4.7 to 1.8 mm of CSF
+  the ECAP's growth per mA varies 4.8-fold and its growth per relative
+  change in current 1.2-fold. The fixed-step controller keeps its error
+  under 30% for gains of 0.2 to 0.65 only; the proportional-step controller
+  from 0.25 to 1.4.
+- **A constant ECAP is not a constant number of fibers, but the difference
+  is two-fold, not six-fold:** 0.26% of them seated and 0.13% lying down,
+  about 630 and 310 fibers. The six-fold difference of the first model does
+  not survive the layered field and the bipolar recording.
 
 ### Over the uncertainty of the calibration
 
@@ -202,12 +204,21 @@ postures, fiber population, pulse width, programmed current and loop slope:
 
 | Median over 200 draws (90% interval) | Fixed current | Proportional-step controller |
 |---|---|---|
-| Pulses above the discomfort-level ECAP | 29.8% (27.9 to 31.2) | 0.1% (0.0 to 0.2) |
-| Pulses within ±20% of target | 32% (23 to 49) | 79% (73 to 84) |
-| RMS ECAP error | 865% (500 to 1,253) | 18% (16 to 21) |
+| Pulses above the discomfort-level ECAP | 29.3% (27.3 to 32.4) | 0.1% (0.0 to 0.2) |
+| Pulses within ±20% of target | 32% (17 to 51) | 80% (73 to 85) |
+| RMS ECAP error | 709% (388 to 1,261) | 18% (16 to 23) |
 
 The conclusion does not depend on where in the calibrated range the patient
-sits. The size of the overshoot at a fixed current does: it varies 2.5-fold.
+sits. The size of the overshoot at a fixed current does: it varies 3-fold.
+
+### Which fiber model
+
+The calibrated simulator changed fiber model once: it was built on the MRG
+fiber, and is now on the sensory variant, which fits the patients slightly
+better. The closed-loop numbers barely moved (fixed current above the
+discomfort level on 30.2% of pulses then, 29.9% now; the loop's RMS error
+20.7% then, 20.8% now), because both are fitted to the same posture data.
+Setting `MODEL = "mrg"` in `calibrated.py` and rebuilding gives the simulator on the MRG fiber.
 
 ![Gain sweep on the calibrated simulator](results/calibrated/gain_sweep.png)
 

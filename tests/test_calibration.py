@@ -101,7 +101,7 @@ def _saved(tag):
     return json.loads((calibrate.RESULTS / f"calibration_{tag}.json").read_text())
 
 
-@pytest.mark.parametrize("tag", ["sweeney", "mrg", "sweeney_monopolar"])
+@pytest.mark.parametrize("tag", ["sweeney", "mrg", "mrg_sensory", "mrg_general", "mrg_factor", "sweeney_monopolar"])
 def test_reported_calibration_follows_from_the_stored_features(reference, tag):
     saved = _saved(tag)
     stored = np.load(calibrate.HERE / "data" / f"calibration_features_{tag}.npz")
@@ -113,41 +113,76 @@ def test_reported_calibration_follows_from_the_stored_features(reference, tag):
         assert again["predictions"][key]["median"] == pytest.approx(saved["predictions"][key]["median"], rel=1e-6)
 
 
-def test_both_fiber_models_fit_the_posture_data():
-    for tag in ("sweeney", "mrg"):
+FIBERS = ("sweeney", "mrg", "mrg_sensory")
+
+
+def test_every_fiber_model_fits_the_posture_data():
+    for tag in FIBERS:
         saved = _saved(tag)
         assert saved["pulse"] == "biphasic"
         assert all(abs(row["z_best"]) < 2.0 for row in saved["fit"].values())
         low, mid, high = (saved["parameters"]["csf_change_mm"][k] for k in ("low", "median", "high"))
         assert 1.4 < mid < 2.6 and high - low < 1.0          # the data pin down how far the cord moves
-    assert abs(_saved("sweeney")["log_evidence"] - _saved("mrg")["log_evidence"]) < 1.0
+    evidence = [_saved(tag)["log_evidence"] for tag in FIBERS]
+    assert max(evidence) - min(evidence) < 1.5               # four numbers barely tell the fibers apart
+    assert _saved("mrg")["parameters"]["csf_change_mm"] == pytest.approx(   # the two MRG fibers agree on it
+        _saved("mrg_sensory")["parameters"]["csf_change_mm"])
 
 
-def test_histology_makes_the_posture_data_favour_the_mrg_fiber():
-    sweeney, mrg = _saved("sweeney")["with_anatomy"], _saved("mrg")["with_anatomy"]
-    assert mrg["log_evidence"] - sweeney["log_evidence"] > 2.0                    # a Bayes factor above 7
-    assert max(abs(row["z_best"]) for row in mrg["fit"].values()) < max(abs(row["z_best"]) for row in sweeney["fit"].values())
-    for result in (sweeney, mrg):                                                # the thinning does not depend on it
+def test_the_mrg_fibers_use_thresholds_of_a_network_trained_on_the_biphasic_pulse():
+    assert _saved("mrg")["second_phase"] == _saved("mrg_sensory")["second_phase"] == "surrogate"
+    assert _saved("mrg_general")["second_phase"] == "general surrogate"
+    assert _saved("mrg_factor")["second_phase"] == "measured factor"
+    stored = np.load(calibrate.HERE / "data" / "calibration_features_mrg_sensory.npz")
+    assert str(stored["second_phase"]) == "surrogate" and str(stored["pulse"]) == "biphasic"
+
+
+def test_histology_makes_the_posture_data_reject_the_sweeney_fiber():
+    sweeney, mrg, sensory = (_saved(tag)["with_anatomy"] for tag in FIBERS)
+    worst = lambda result: max(abs(row["z_best"]) for row in result["fit"].values())
+    for result in (mrg, sensory):
+        assert result["log_evidence"] - sweeney["log_evidence"] > 2.0             # a Bayes factor above 7
+        assert worst(result) < 1.5 < worst(sweeney)
+    assert abs(sensory["log_evidence"] - mrg["log_evidence"]) < 1.0               # it does not separate the MRG fibers
+    for result in (sweeney, mrg, sensory):                                        # the thinning does not depend on it
         assert 1.5 < result["parameters"]["csf_change_mm"]["median"] < 2.3
+        low, high = result["parameters"]["fibers"]["interval90"]
+        assert 80_000 < low < high < 280_000                                      # and the fiber count is bounded
 
 
-def test_neither_fiber_predicts_the_pulse_width_response_and_mrg_is_closer():
-    """With the patients' biphasic pulse the MRG fiber is about twice too slow
-    and the Sweeney fiber about ten times too fast."""
+def test_no_fiber_predicts_the_pulse_width_response_and_the_sensory_variant_is_closest():
+    """With the patients' biphasic pulse the MRG fiber is about twice too
+    slow, its sensory variant 1.7 to 1.9 times, and the Sweeney fiber about
+    ten times too fast."""
     for key in (None, "with_anatomy"):
-        sweeney, mrg = ((_saved(tag)[key] if key else _saved(tag))["predictions"] for tag in ("sweeney", "mrg"))
+        sweeney, mrg, sensory = ((_saved(tag)[key] if key else _saved(tag))["predictions"] for tag in FIBERS)
         low, high = mrg["chronaxie_us"]["patients_range"]
         patients = mrg["chronaxie_us"]["patients_median"]
-        assert low < patients < mrg["chronaxie_us"]["median"] < high             # inside the patients' range
-        assert sweeney["chronaxie_us"]["median"] < low                           # outside it
-        assert 1.8 < mrg["chronaxie_us"]["median"] / patients < 2.5
+        assert low < patients < sensory["chronaxie_us"]["median"] < mrg["chronaxie_us"]["median"] < high
+        assert sweeney["chronaxie_us"]["median"] < low                           # outside the patients' range
+        assert 2.0 < mrg["chronaxie_us"]["median"] / patients < 2.4
+        assert 1.6 < sensory["chronaxie_us"]["median"] / patients < 2.0
         assert 9 < patients / sweeney["chronaxie_us"]["median"] < 13
-        assert 2 < abs(mrg["chronaxie_us"]["z"]) < 4 and sweeney["chronaxie_us"]["z"] < -8
-        assert mrg["rheobase_ma"]["z"] < -1.5 and sweeney["rheobase_ma"]["z"] > 2.5
+        assert 2.5 < mrg["chronaxie_us"]["z"] < 3.5 and sweeney["chronaxie_us"]["z"] < -8
+        assert 1.8 < sensory["chronaxie_us"]["z"] < mrg["chronaxie_us"]["z"]     # closer, and not agreement
+        assert mrg["rheobase_ma"]["z"] < sensory["rheobase_ma"]["z"] < -1.5 and sweeney["rheobase_ma"]["z"] > 2.5
     published = json.loads(calibrate.REFERENCE.read_text())["published_model"]["strength_duration"]
     ours = _saved("mrg")["with_anatomy"]["predictions"]
     assert ours["chronaxie_us"]["median"] == pytest.approx(published["chronaxie_us"], rel=0.25)   # like the published model
     assert ours["rheobase_ma"]["median"] == pytest.approx(published["rheobase_ma"], rel=0.4)
+
+
+def test_how_the_second_phase_is_modelled_moves_the_prediction():
+    """A network that never saw the guarded cathode is within 1% on thresholds
+    and 90 us off on the calibrated chronaxie; the posture results do not move."""
+    used, general, factor = (_saved(tag) for tag in ("mrg", "mrg_general", "mrg_factor"))
+    chronaxie = lambda result: result["predictions"]["chronaxie_us"]["median"]
+    assert 60 < chronaxie(general) - chronaxie(used) < 120
+    assert chronaxie(factor) == pytest.approx(chronaxie(used), abs=15)
+    for other in (general, factor):
+        assert other["parameters"]["csf_change_mm"]["median"] == pytest.approx(
+            used["parameters"]["csf_change_mm"]["median"], abs=0.11)
+        assert other["log_evidence"] == pytest.approx(used["log_evidence"], abs=0.2)
 
 
 def test_electrode_configuration_changes_the_inferred_thinning():
