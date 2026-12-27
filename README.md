@@ -4,10 +4,17 @@
 
 Closed-loop spinal cord stimulators record the evoked compound action
 potential (ECAP) after every pulse and adjust the current to hold it steady
-while the cord moves. This repository builds a biophysical model of that
-signal, makes it fast enough with neural surrogates to calibrate against
-published patient recordings, tests the calibrated model on data it was not
-fitted to, and runs a controller on it.
+while the cord moves. This repository models that signal from the electric
+field to the nerve fibers and calibrates it to published patient recordings,
+using neural surrogates that match NEURON within 0.45% and cut the
+calibration from over 100 days to under half an hour. The calibrated model
+finds that the cord moves about 2 mm on lying down, and it fails a held-out
+test: its response to pulse width is 1.7 times too slow. Flow-matching
+posterior estimation agrees with the exhaustive calibration (interval ends
+within 4% of their width), a feedback controller cuts the pulses above the
+patients' discomfort level from 30% to 0.1% in simulation, and Claude
+answers 18 of 18 benchmark questions through the model's MCP server. One
+command reprints the headline numbers, and 212 tests run in CI.
 
 ## The result
 
