@@ -16,6 +16,12 @@ patients' discomfort level from 30% to 0.1% in simulation, and Claude
 answers 18 of 18 benchmark questions through the model's MCP server. One
 command reprints the headline numbers, and 212 tests run in CI.
 
+![Animated overview: the cord moving with posture, the model, its surrogates, the calibration, the closed loop and the assistant benchmark](docs/video/overview.gif)
+
+The overview above, drawn from the stored results by
+[docs/video/make_video.py](docs/video/make_video.py); the same at full
+resolution: [overview.mp4](docs/video/overview.mp4).
+
 ## The result
 
 ![Model over patients for four fitted numbers and two held-out ones, for three fiber models](validation/results/calibration.png)
@@ -96,7 +102,7 @@ command in the README of its folder.
 | `control/` | Fast ECAP simulators (including the calibrated one), controllers, posture scenario |
 | `scs_mcp/` | MCP server and the agent benchmark |
 | `tests/` | Physics checks and tests for every part above; run in CI |
-| `docs/` | [How the model got here](docs/development.md); the original course report |
+| `docs/` | [How the model got here](docs/development.md); the original course report; the overview video and the script that draws it |
 | `comsol/`, `legacy/` | The original COMSOL model and coursework scripts, kept for the record; superseded |
 
 ## Limits
